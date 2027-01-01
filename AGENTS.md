@@ -53,4 +53,4 @@ Coverage must stay at 95 % or more. Tests never use the network. Every change ne
 
 - The integration meets the rules of Home Assistant's Integration Quality Scale up to platinum; `custom_components/mvm/quality_scale.yaml` records them, and CI checks it against the rules and validators of the Home Assistant release pinned in `ci.yml` (`scripts/check_quality_scale.py <core checkout>`). Update both with every change that touches a rule, and the pin with new Home Assistant releases.
 - Every module keeps more than 95 % coverage and the config flow 100 % (`scripts/check_module_coverage.py`).
-- `brand/` holds our own icon, not MVM's logo.
+- `brand/` holds the icon of the MVM Next app (maintainer decision, 2027-01-01); the README says it is MVM's trademark.
