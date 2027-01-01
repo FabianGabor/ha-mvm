@@ -146,9 +146,12 @@ def _parse_tokens(body: Any) -> Tokens:
         access_token = body["access_token"]
         refresh_token = body["refresh_token"]
         lifetime = int(body["expires_in"])
-    except (KeyError, TypeError, ValueError, OverflowError) as err:
+    except KeyError, TypeError, ValueError, OverflowError:
+        access_token = refresh_token = lifetime = None
+    # Outside the handler: the error would quote what MVM sent.
+    if lifetime is None:
         msg = "MVM's token response lacks a token"
-        raise MvmParseError(msg) from err
+        raise MvmParseError(msg)
     if not all(
         isinstance(token, str) and token for token in (access_token, refresh_token)
     ):

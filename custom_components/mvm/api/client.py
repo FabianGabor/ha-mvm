@@ -115,10 +115,10 @@ class MvmClient:
             "jovahagyas": True,
         }
         # Before the boundary of the unknown outcome: if this fails, nothing was sent.
-        await self._auth.async_access_token()
+        token = await self._auth.async_access_token()
         try:
             data = await self._async_request(
-                "PUT", f"{_DICTATION}/befejezes", body, once=True
+                "PUT", f"{_DICTATION}/befejezes", body, token=token
             )
         except MvmRateLimitError:
             # MVM refused the request, so nothing was recorded.
@@ -136,11 +136,13 @@ class MvmClient:
         path: str,
         body: dict[str, Any] | None = None,
         *,
-        once: bool = False,
+        token: str | None = None,
         with_profile: bool = True,
     ) -> Any:
         profile = self._profile if with_profile else None
-        token = await self._auth.async_access_token()
+        # A request that brings its own token is sent exactly once.
+        once = token is not None
+        token = token or await self._auth.async_access_token()
         status, data = await self._async_send(method, path, body, token, profile)
         if status == HTTPStatus.UNAUTHORIZED and not once:
             # The server may have ended the session before the token expired.

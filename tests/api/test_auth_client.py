@@ -308,3 +308,35 @@ async def test_unreadable_answers_are_not_kept_in_the_error(
         await mvm.async_get_invoices()
     assert error.value.__cause__ is None
     assert error.value.__context__ is None
+
+
+async def test_finishing_asks_for_the_token_once(
+    session, aioclient_mock, monkeypatch
+) -> None:
+    mvm = client(session)
+    meter = parse_meters(meters_payload())[0]
+    aioclient_mock.put(FINISH_URL, json={})
+    asked: list[str] = []
+
+    async def token(*, rejected: str | None = None) -> str:
+        if asked:
+            raise MvmConnectionError
+        asked.append("token")
+        return "token"
+
+    monkeypatch.setattr(mvm._auth, "async_access_token", token)
+    await mvm.async_finish_dictation(
+        meter.place, [ReadingInput(meter.registers[0], 1)], "S1"
+    )
+    assert aioclient_mock.mock_calls[-1][0] == "PUT"
+
+
+@pytest.mark.parametrize("lifetime", ["<secret>", None])
+async def test_bad_token_field_is_not_kept_in_the_error(
+    session, aioclient_mock, lifetime
+) -> None:
+    aioclient_mock.post(TOKEN_URL, json={**token_response(), "expires_in": lifetime})
+    with pytest.raises(MvmParseError) as error:
+        await MvmAuth(session, "refresh-0").async_access_token()
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None

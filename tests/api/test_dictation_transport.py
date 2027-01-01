@@ -23,8 +23,9 @@ async def test_finishing_is_not_resent_on_a_broken_connection(
     received: list[str] = []
 
     async def handle(request: web.Request) -> web.Response:
-        await request.read()
+        # Before reading: an empty resend would hang while the body is awaited.
         received.append(request.method)
+        await request.read()
         if request.method == "PUT":
             request.transport.close()
         return web.json_response({"meroorak": []})
