@@ -15,7 +15,6 @@ from aiomvm import (
     MvmParseError,
     MvmRateLimitError,
     MvmRejectedError,
-    MvmUnknownOutcomeError,
     Place,
 )
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -191,9 +190,8 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         """Handle a dictation whose caller is gone and cannot learn the outcome."""
         if isinstance(error, MvmRateLimitError):
             self.rate_limited(error.retry_after or _MIN_RETRY_SECONDS)
-        if isinstance(error, MvmError) and not isinstance(
-            error, MvmUnknownOutcomeError
-        ):
+        # A timeout or an unreadable answer is not a refusal: it may be recorded.
+        if isinstance(error, MvmRateLimitError | MvmRejectedError | MvmAuthError):
             self.forget_sent(target)
         else:
             self.remember_sent(target)

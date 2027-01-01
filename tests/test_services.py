@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import probatio as vol
 import pytest
-from aiomvm import MvmClient, MvmUnknownOutcomeError
+from aiomvm import MvmClient, MvmConnectionError, MvmUnknownOutcomeError
 from aiomvm.const import TOKEN_URL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
@@ -560,9 +560,12 @@ async def test_cancelled_write_that_fails(
     assert not config_entry.runtime_data.dictating
 
 
-async def test_rate_limited_dictation_waits(hass, mvm, config_entry, frozen) -> None:
+@pytest.mark.parametrize("header", [{}, {"Retry-After": "600"}])
+async def test_rate_limited_dictation_waits(
+    hass, mvm, config_entry, frozen, header
+) -> None:
     await setup(hass, config_entry)
-    mvm.post(VALIDATE, status=429, headers={"Retry-After": "600"})
+    mvm.post(VALIDATE, status=429, headers=header)
     readings = {sensor(hass, "FH1_E100-1"): 12100}
     with pytest.raises(HomeAssistantError):
         await report(hass, readings)
@@ -720,3 +723,49 @@ async def test_a_shorter_wait_does_not_replace_a_longer_one(
     coordinator.rate_limited(600)
     coordinator.rate_limited(60)
     assert coordinator.retry_wait() == pytest.approx(600, abs=1)
+
+
+async def test_cancelled_start_that_times_out_is_not_a_refusal(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    sending, release = asyncio.Event(), asyncio.Event()
+
+    async def timing_out(*_: Any):
+        sending.set()
+        await release.wait()
+        raise MvmConnectionError
+
+    monkeypatch.setattr(MvmClient, "async_start_dictation", timing_out)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    task = asyncio.create_task(report(hass, readings, confirm=True))
+    await sending.wait()
+    task.cancel()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    with pytest.raises(ServiceValidationError) as error:
+        await report(hass, readings, confirm=True)
+    assert error.value.translation_key == "recently_sent"
+
+
+async def test_unverified_record_is_not_sent_again(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    mvm.post(VALIDATE, json=prepared("OK"))
+    mvm.post(
+        START,
+        json={
+            "diktalasAllapot": "BEFEJEZETT",
+            "elokeszitettAdatok": prepared("OK", value=12000),
+        },
+    )
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    keys = []
+    for _ in range(2):
+        with pytest.raises(HomeAssistantError) as error:
+            await report(hass, readings, confirm=True)
+        keys.append(error.value.translation_key)
+    assert keys == ["unverified_record", "recently_sent"]
