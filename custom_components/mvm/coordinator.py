@@ -1,5 +1,7 @@
 """Download the data of one account."""
 
+import asyncio
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -16,6 +18,7 @@ from .api import (
     Meter,
     MvmAuthError,
     MvmClient,
+    MvmConnectionError,
     MvmError,
     MvmParseError,
     MvmRateLimitError,
@@ -82,14 +85,22 @@ class MvmData:
 
 
 def next_due_date(invoices: list[Invoice]) -> date | None:
-    """Return the earliest due date."""
+    """Return the earliest due date; unknown if any invoice lacks one."""
+    if any(i.due_date is None for i in invoices):
+        return None
     return min((i.due_date for i in invoices if i.due_date), default=None)
 
 
-def is_overdue(invoices: list[Invoice]) -> bool:
-    """Return whether any of the open invoices is past its due date."""
-    due = next_due_date(invoices)
-    return due is not None and due < dt_util.now().date()
+def is_overdue(invoices: list[Invoice]) -> bool | None:
+    """
+    Return whether any of the invoices is past its due date.
+
+    ``None`` if none of the known dates is past but one is unknown.
+    """
+    today = dt_util.now().date()
+    if any(i.due_date is not None and i.due_date < today for i in invoices):
+        return True
+    return None if any(i.due_date is None for i in invoices) else False
 
 
 def dictation_open(meter: Meter) -> bool:
@@ -122,6 +133,8 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self.client = client
         self.account_device_id: str | None = None
         self._reported: dict[str, str] = {}
+        # One dictation of a place at a time.
+        self.dictation_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def _async_update_data(self) -> MvmData:
         errors: dict[str, str] = {}
@@ -165,7 +178,9 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
     ) -> T | None:
         try:
             return await request
-        except (MvmParseError, MvmRejectedError) as err:
+        except MvmRateLimitError:
+            raise
+        except (MvmConnectionError, MvmParseError, MvmRejectedError) as err:
             errors[name] = str(err)
             return None
 

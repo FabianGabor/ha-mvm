@@ -110,6 +110,9 @@
     },
     "dictation_failed": {
       "message": "Dictation failed, check on MVM's website: {error}"
+    },
+    "mismatched_answer": {
+      "message": "MVM's answer is about other readings than the submitted ones, so nothing was recorded."
     }
   },
   "services": {

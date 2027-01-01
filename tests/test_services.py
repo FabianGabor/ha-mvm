@@ -2,9 +2,14 @@
 
 from typing import Any
 
+import probatio as vol
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
@@ -20,10 +25,15 @@ START = f"{DICTATION_URL}/inditas"
 FINISH = f"{DICTATION_URL}/befejezes"
 
 
-def prepared(*qualities: str) -> dict[str, Any]:
+def prepared(*qualities: str, value: int = 12100) -> dict[str, Any]:
     return {
         "elokeszitettErtekek": [
-            {"gyariSzam": "E100", "rogzitettErtek": "1", "rogzitettErtekMinosites": q}
+            {
+                "gyariSzam": "E100",
+                "szamlaloTipus": "MINDENNAPSZAKI",
+                "rogzitettErtek": str(value),
+                "rogzitettErtekMinosites": q,
+            }
             for q in qualities
         ]
     }
@@ -36,14 +46,15 @@ def dictation(
     started: tuple[str, ...] = ("OK",),
     status: str = "ELOKESZITETT",
     session: str | None = "S1",
+    value: int = 12100,
 ) -> None:
-    mock.post(VALIDATE, json=prepared(*validated))
+    mock.post(VALIDATE, json=prepared(*validated, value=value))
     mock.post(
         START,
         json={
             "diktalasAllapot": status,
             "elokeszitettAdatok": {
-                **prepared(*started),
+                **prepared(*started, value=value),
                 "diktalasSessionId": session,
                 "varhatoSzamlaertek": "5 000 Ft",
             },
@@ -113,14 +124,13 @@ async def test_already_finished(hass, mvm, config_entry, frozen) -> None:
     ("answers", "made"),
     [
         ({"validated": ("KEVESEBB_MINT_LEGUTOBBI",)}, [VALIDATE]),
-        ({"validated": ()}, [VALIDATE]),
         ({"started": ("?",)}, [VALIDATE, START]),
     ],
 )
 async def test_unusual_value_needs_permission(
     hass, mvm, config_entry, frozen, answers, made
 ) -> None:
-    dictation(mvm, **answers)
+    dictation(mvm, value=1, **answers)
     await setup(hass, config_entry)
     readings = {sensor(hass, "FH1_E100-1"): 1}
     with pytest.raises(ServiceValidationError):
@@ -128,6 +138,46 @@ async def test_unusual_value_needs_permission(
     assert calls(mvm) == made
     result = await report(hass, readings, confirm=True, allow_unusual=True)
     assert result["recorded"] is True
+    assert result["values"][0]["register_type"] == "MINDENNAPSZAKI"
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [{"validated": ()}, {"validated": ("OK", "OK")}, {"value": 999}],
+)
+async def test_answer_about_other_readings_is_refused(
+    hass, mvm, config_entry, frozen, answers
+) -> None:
+    dictation(mvm, **answers)
+    await setup(hass, config_entry)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    with pytest.raises(HomeAssistantError) as error:
+        await report(hass, readings, confirm=True, allow_unusual=True)
+    assert error.value.translation_key == "mismatched_answer"
+    assert calls(mvm) == [VALIDATE]
+
+
+@pytest.mark.parametrize("value", [12100.9, -0.5, True, "x", -1, 100_000_000])
+async def test_only_whole_readings(hass, mvm, config_entry, value) -> None:
+    await setup(hass, config_entry)
+    with pytest.raises(vol.Invalid):
+        await report(hass, {sensor(hass, "FH1_E100-1"): value})
+    assert calls(mvm) == []
+
+
+async def test_needs_control_of_the_sensor(
+    hass, mvm, config_entry, frozen, hass_read_only_user
+) -> None:
+    await setup(hass, config_entry)
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "report_reading",
+            {"readings": {sensor(hass, "FH1_E100-1"): 1}, "confirm": True},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    assert calls(mvm) == []
 
 
 async def test_no_session(hass, mvm, config_entry, frozen) -> None:

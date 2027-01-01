@@ -145,5 +145,12 @@ def test_current_place_wins_and_partner_may_be_unknown() -> None:
     group = payload["legutobbiSzamlaList"][0]
     group["felhasznalasiHely"] = {**group["felhasznalasiHely"], "upId": None}
     assert parse_invoices(payload).places[0].partner_id == "UP1"
-    del payload["aktualisSzamlaList"]
+    payload["aktualisSzamlaList"] = []
     assert parse_invoices(payload).places[0].partner_id is None
+
+
+def test_missing_current_list_is_an_error() -> None:
+    payload = invoices_payload()
+    del payload["aktualisSzamlaList"]
+    with pytest.raises(MvmParseError):
+        parse_invoices(payload)

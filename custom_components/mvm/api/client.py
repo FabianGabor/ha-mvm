@@ -98,7 +98,7 @@ class MvmClient:
 
         The request is sent once; it is not repeated even if the token is refused.
         """
-        await self._async_request(
+        data = await self._async_request(
             "PUT",
             f"{_DICTATION}/befejezes",
             {
@@ -109,6 +109,9 @@ class MvmClient:
             },
             retry=False,
         )
+        if isinstance(data, dict) and data.get("meroallasSztornozva") is True:
+            msg = "MVM cancelled the reading"
+            raise MvmRejectedError(msg)
 
     async def _async_request(
         self,

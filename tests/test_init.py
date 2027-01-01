@@ -214,3 +214,25 @@ async def test_unknown_payment_state(
     assert state(hass, "sensor", "amount_due") == "unknown"
     assert state(hass, "binary_sensor", "overdue") == "unknown"
     assert state(hass, "sensor", "open_invoices") == "0"
+
+
+async def test_unknown_due_date(hass, aioclient_mock, config_entry, frozen) -> None:
+    invoices = invoices_payload()
+    invoices["aktualisSzamlaList"][0]["szamlaInfo"]["hatarido"] = None
+    answers(
+        aioclient_mock,
+        meters={"json": meters_payload()},
+        invoices={"json": invoices},
+    )
+    await setup(hass, config_entry)
+    assert state(hass, "sensor", "next_due_date") == "unknown"
+    assert state(hass, "binary_sensor", "overdue") == "unknown"
+
+
+async def test_meters_survive_a_failing_invoice_endpoint(
+    hass, aioclient_mock, config_entry, frozen
+) -> None:
+    answers(aioclient_mock, meters={"json": meters_payload()}, invoices={"status": 500})
+    await setup(hass, config_entry)
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert state(hass, "sensor", "FH1_E100-1_reading") == "12000"

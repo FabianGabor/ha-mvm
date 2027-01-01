@@ -22,8 +22,9 @@ on:
 permissions: {}
 
 concurrency:
-  # Per branch, so that a waiting stable release is never replaced by a beta.
-  group: release-${{ github.ref }}
+  # Per channel: betas of any branch share their numbers, and a waiting stable
+  # release is never replaced by a beta.
+  group: release-${{ inputs.channel }}
   cancel-in-progress: false
 
 jobs:
@@ -103,6 +104,7 @@ jobs:
       # The release commit is only reachable through its tag, so beta releases
       # never touch the source branch and a protected main needs no bypass.
       - name: Kiadási commit és címke létrehozása
+        id: tag
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -129,3 +131,10 @@ jobs:
           body_path: ${{ runner.temp }}/release-notes.md
           files: ${{ runner.temp }}/mvm-${{ steps.version.outputs.version }}.zip
           prerelease: ${{ steps.version.outputs.prerelease }}
+
+      # A tag without a release would be skipped by the next release notes.
+      - name: A kiadás nélkül maradt címke törlése
+        if: failure() && steps.tag.outcome == 'success'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: git push --delete origin "refs/tags/$VERSION"

@@ -128,8 +128,9 @@ def parse_invoices(data: object) -> Invoices:
     response = read_object(data, "invoices")
     current = response.get("aktualisSzamlaList")
     latest = response.get("legutobbiSzamlaList")
-    if current is None and latest is None:
-        msg = "Both lists of invoices are missing"
+    # Without the current list the debts would look smaller than they may be.
+    if current is None:
+        msg = "The list of current invoices is missing"
         raise MvmParseError(msg)
 
     invoices: dict[str, Invoice] = {}

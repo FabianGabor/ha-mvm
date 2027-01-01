@@ -51,10 +51,11 @@ class MvmOverdueSensor(_DailyBinarySensor, MvmEntity):
         data = self.coordinator.data
         if data.invoices is None:
             return None
-        if is_overdue(data.open_invoices()):
-            return True
+        overdue = is_overdue(data.open_invoices())
         # A past invoice of unknown state leaves the answer open.
-        return None if is_overdue(data.unknown_invoices()) else False
+        if overdue is False and is_overdue(data.unknown_invoices()) is not False:
+            return None
+        return overdue
 
 
 class MvmDictationSensor(_DailyBinarySensor, MvmPlaceEntity):

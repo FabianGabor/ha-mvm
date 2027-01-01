@@ -110,6 +110,9 @@
     },
     "dictation_failed": {
       "message": "A diktálás nem sikerült, ellenőrizd az MVM oldalán: {error}"
+    },
+    "mismatched_answer": {
+      "message": "Az MVM válasza nem a beküldött mérőállásokra vonatkozik, ezért nem rögzítettem semmit."
     }
   },
   "services": {
