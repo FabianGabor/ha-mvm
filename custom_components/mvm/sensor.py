@@ -86,10 +86,17 @@ def _open_attributes(data: MvmData, place_id: str | None) -> Mapping[str, Any]:
     return {"invoices": [_invoice_attributes(i) for i in data.open_invoices(place_id)]}
 
 
-def _latest_invoice(data: MvmData, place_id: str | None) -> Invoice | None:
+def _place_invoices(data: MvmData, place_id: str | None) -> list[Invoice]:
     if data.invoices is None:
+        return []
+    return [i for i in data.invoices.invoices if i.place_id == place_id]
+
+
+def _latest_invoice(data: MvmData, place_id: str | None) -> Invoice | None:
+    invoices = _place_invoices(data, place_id)
+    # Without all the dates nothing tells which invoice is the latest.
+    if len(invoices) > 1 and any(i.due_date is None for i in invoices):
         return None
-    invoices = [i for i in data.invoices.invoices if i.place_id == place_id]
     return max(invoices, key=lambda i: i.due_date or date.min, default=None)
 
 
@@ -173,7 +180,7 @@ PLACE_SENSORS = (
         value_fn=lambda data, place: (
             invoice.amount if (invoice := _latest_invoice(data, place)) else None
         ),
-        exists_fn=lambda data, place: _latest_invoice(data, place) is not None,
+        exists_fn=lambda data, place: bool(_place_invoices(data, place)),
         attributes_fn=lambda data, place: (
             _invoice_attributes(invoice)
             if (invoice := _latest_invoice(data, place))
