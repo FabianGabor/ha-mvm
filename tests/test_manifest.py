@@ -11,4 +11,4 @@ MANIFEST = (
 def test_categories() -> None:
     # Exact values: a typo would bring back the warning of HACS.
     categories = json.loads(MANIFEST.read_text())["categories"]
-    assert categories == ["energy.meters_monitoring", "finance"]
+    assert categories == ["energy.meters_monitoring"]
