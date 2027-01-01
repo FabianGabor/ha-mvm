@@ -3,7 +3,7 @@
 import asyncio
 from dataclasses import dataclass, field
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from aiomvm import (
     Invoice,
@@ -177,6 +177,10 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self._retry_at = 0.0
         # (place, register, value) to the time until which it is not sent again.
         self._sent: dict[tuple[str, str, int], float] = {}
+
+    def tariff_report(self) -> dict[str, Any]:
+        """Tell how reading the tariffs went."""
+        return self._tariffs.report()
 
     def retry_wait(self) -> float:
         """Return how long MVM still wants no requests."""
