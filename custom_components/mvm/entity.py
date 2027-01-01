@@ -95,9 +95,9 @@ class MvmPlaceEntity(MvmEntity):
         return super().available and self.place_id in self.coordinator.data.places
 
     @property
-    def meter(self) -> Meter | None:
+    def meters(self) -> tuple[Meter, ...]:
         """Return the meters of the place."""
-        return self.coordinator.data.meter(self.place_id)
+        return self.coordinator.data.meters_of(self.place_id)
 
 
 class MvmRegisterEntity(MvmPlaceEntity):
@@ -125,9 +125,15 @@ class MvmRegisterEntity(MvmPlaceEntity):
     @property
     def register(self) -> Register | None:
         """Return the current data of the register."""
-        if (meter := self.meter) is None:
-            return None
-        return next((r for r in meter.registers if r.key == self.register_key), None)
+        return next(
+            (
+                register
+                for meter in self.meters
+                for register in meter.registers
+                if register.key == self.register_key
+            ),
+            None,
+        )
 
     @property
     def available(self) -> bool:
