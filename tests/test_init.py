@@ -213,7 +213,8 @@ async def test_unknown_payment_state(
     await setup(hass, config_entry)
     assert state(hass, "sensor", "amount_due") == "unknown"
     assert state(hass, "binary_sensor", "overdue") == "unknown"
-    assert state(hass, "sensor", "open_invoices") == "0"
+    assert state(hass, "sensor", "open_invoices") == "unknown"
+    assert state(hass, "sensor", "next_due_date") == "unknown"
 
 
 async def test_unknown_due_date(hass, aioclient_mock, config_entry, frozen) -> None:
@@ -236,3 +237,22 @@ async def test_meters_survive_a_failing_invoice_endpoint(
     await setup(hass, config_entry)
     assert config_entry.state is ConfigEntryState.LOADED
     assert state(hass, "sensor", "FH1_E100-1_reading") == "12000"
+
+
+async def test_vanished_place_is_unavailable(
+    hass, aioclient_mock, config_entry, frozen
+) -> None:
+    answers(
+        aioclient_mock,
+        meters={"json": meters_payload()},
+        invoices={"json": invoices_payload()},
+    )
+    await setup(hass, config_entry)
+    place_id = next(iter(config_entry.runtime_data.data.places))
+    assert state(hass, "sensor", f"{place_id}_amount_due") != "unavailable"
+    empty = invoices_payload()
+    empty["aktualisSzamlaList"] = []
+    empty["legutobbiSzamlaList"] = []
+    answers(aioclient_mock, meters={"json": {"meroorak": []}}, invoices={"json": empty})
+    await tick(hass, frozen, UPDATE_INTERVAL + timedelta(minutes=1))
+    assert state(hass, "sensor", f"{place_id}_amount_due") == "unavailable"

@@ -38,6 +38,7 @@ jobs:
           github.event_name == 'pull_request' &&
           ((github.base_ref == 'beta' && github.head_ref != 'dev') ||
           (github.base_ref == 'main' && github.head_ref != 'beta') ||
+          (github.base_ref != 'dev' && github.base_ref != 'beta' && github.base_ref != 'main') ||
           (github.base_ref != 'dev' && github.event.pull_request.head.repo.full_name != github.repository))
         run: |
           echo "::error::A beta ágra csak a dev, a main ágra csak a beta ág vonható össze. Minden más PR célága a dev."

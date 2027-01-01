@@ -1,5 +1,6 @@
 """The action that dictates meter readings."""
 
+import re
 from typing import TYPE_CHECKING, Any
 
 import probatio as vol
@@ -145,6 +146,9 @@ def _check_echo(result: DictationResult, readings: list[ReadingInput]) -> None:
 
 
 def _echoed_value(value: str | None) -> int:
+    # read_amount rounds fillérs, but a reading with a fraction is another value.
+    if value is not None and re.search(r",\d*[1-9]", value):
+        return -1
     number = read_amount(value)
     return -1 if number is None else number
 
