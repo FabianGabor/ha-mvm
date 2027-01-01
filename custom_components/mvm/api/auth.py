@@ -255,6 +255,8 @@ class MvmAuth:
         ):
             self._refresh_token = replacement
             self._unsaved = True
+        # An unusable answer must not leave an older access token in use.
+        self._tokens = None
         try:
             self._tokens = _parse_tokens(body)
         finally:

@@ -236,6 +236,22 @@ async def test_new_refresh_token_survives_a_bad_answer(
 ) -> None:
     aioclient_mock.post(TOKEN_URL, json={**token_response(), **broken})
     stored: list[str] = []
+    auth = MvmAuth(session, "refresh-0", stored.append)
+    with pytest.raises(MvmParseError):
+        await auth.async_access_token()
+    assert stored == ["refresh-1"]
+    # The next refresh uses the replacement, not the invalidated token.
+    with pytest.raises(MvmParseError):
+        await auth.async_access_token()
+    assert aioclient_mock.mock_calls[-1][2]["refresh_token"] == "refresh-1"  # noqa: S105 - test value
+
+
+@pytest.mark.parametrize("body", [[], None, "token"])
+async def test_token_answer_that_is_not_an_object(
+    session, aioclient_mock, body
+) -> None:
+    aioclient_mock.post(TOKEN_URL, json=body)
+    stored: list[str] = []
     with pytest.raises(MvmParseError):
         await MvmAuth(session, "refresh-0", stored.append).async_access_token()
-    assert stored == ["refresh-1"]
+    assert stored == []
