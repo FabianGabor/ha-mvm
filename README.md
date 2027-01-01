@@ -1,6 +1,6 @@
 # MVM integráció Home Assistanthoz
 
-Nem hivatalos integráció az MVM Next ügyfélfiókhoz. Az MVM Next Android alkalmazás API-ját használja, ezért egy MVM-oldali változás elronthatja. Az MVM-mel nem áll kapcsolatban.
+Nem hivatalos integráció az MVM Next ügyfélfiókhoz. Az MVM Next Android alkalmazás API-ját használja, ezért egy MVM-oldali változás elronthatja. Az MVM-mel nem áll kapcsolatban; az ikon az MVM Next alkalmazásé, a név és a logó az MVM védjegye.
 
 ## Mit ad
 
