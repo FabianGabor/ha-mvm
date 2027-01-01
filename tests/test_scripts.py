@@ -49,7 +49,12 @@ def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("beta", "dev", False, False),
         ("main", "dev", True, False),
         ("beta", "fix/a", True, False),
-        ("fix/other", "fix/a", True, False),
+        # Stacked pull requests, only between work branches of this repository.
+        ("fix/other", "fix/a", True, True),
+        ("feat/b", "chore/a", True, True),
+        ("fix/other", "fix/a", False, False),
+        ("fix/other", "beta", True, False),
+        ("other", "fix/a", True, False),
     ],
 )
 def test_pr_branches(base: str, head: str, same: bool, allowed: bool) -> None:

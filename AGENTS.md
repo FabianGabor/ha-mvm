@@ -48,3 +48,9 @@ Coverage must stay at 95 % or more. Tests never use the network. Every change ne
 - Branch names describe the work: `feat/…`, `fix/…` or `chore/…` with a short Hungarian name without accents, e.g. `fix/diktalas-biztonsag`. Don't use generated session names.
 - Use GitHub stacked pull requests when pull requests of this repository depend on each other.
 - Don't merge into `beta` while a stable release is running.
+
+## Quality scale
+
+- The integration meets the rules of Home Assistant's Integration Quality Scale up to platinum; `custom_components/mvm/quality_scale.yaml` records them, and CI checks it against the rules and validators of the Home Assistant release pinned in `ci.yml` (`scripts/check_quality_scale.py <core checkout>`). Update both with every change that touches a rule, and the pin with new Home Assistant releases.
+- Every module keeps more than 95 % coverage and the config flow 100 % (`scripts/check_module_coverage.py`).
+- `brand/` holds our own icon, not MVM's logo.

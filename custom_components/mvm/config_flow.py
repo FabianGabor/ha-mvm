@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 import probatio as vol
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
     ConfigFlow,
     ConfigFlowResult,
 )
@@ -57,6 +58,12 @@ class MvmConfigFlow(ConfigFlow, domain=DOMAIN):
         """Log in again."""
         return await self._async_login_step("reauth_confirm", user_input)
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Log in again on request, without waiting for the session to expire."""
+        return await self._async_login_step("reconfigure", user_input)
+
     async def _async_login_step(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
@@ -88,10 +95,13 @@ class MvmConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_finish(self, tokens: Tokens) -> ConfigFlowResult:
         await self.async_set_unique_id(tokens.subject)
         data = {CONF_REFRESH_TOKEN: tokens.refresh_token}
-        if self.source == SOURCE_REAUTH:
+        if self.source in (SOURCE_REAUTH, SOURCE_RECONFIGURE):
             self._abort_if_unique_id_mismatch(reason="wrong_account")
-            return self.async_update_reload_and_abort(
-                self._get_reauth_entry(), data=data
+            entry = (
+                self._get_reauth_entry()
+                if self.source == SOURCE_REAUTH
+                else self._get_reconfigure_entry()
             )
+            return self.async_update_reload_and_abort(entry, data=data)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title=tokens.username or "MVM", data=data)

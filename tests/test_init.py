@@ -64,7 +64,6 @@ async def test_entities(hass, mvm, config_entry, frozen) -> None:
         ("sensor", "FH1_latest_invoice"): "12345",
         ("sensor", "FH1_dictation_start"): "2027-01-08",
         ("sensor", "FH1_dictation_end"): "2027-01-15",
-        ("sensor", "FH1_annual_reading_end"): "2027-03-31",
         ("sensor", "FH1_E100-1_reading"): "12000",
         ("sensor", "FH1_E100-2_reading"): "3000",
         ("sensor", "FH2_G200-1_reading"): "4500",
@@ -80,6 +79,12 @@ async def test_entities(hass, mvm, config_entry, frozen) -> None:
         dr.async_get(hass), config_entry.entry_id
     )
     assert {d.name for d in devices} >= {"Otthon", "Gáz"}
+    # Rarely needed: there, but not enabled.
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{SUBJECT}_FH1_annual_reading_end"
+    )
+    assert registry.async_get(entity_id).disabled
 
 
 async def test_dates_change_at_midnight(hass, mvm, config_entry, frozen) -> None:

@@ -88,3 +88,19 @@ async def test_reauth(hass, config_entry, subject, reason, stored) -> None:
         result = await submit(hass, form["flow_id"])
     assert result["reason"] == reason
     assert config_entry.data[CONF_REFRESH_TOKEN] == stored
+
+
+@pytest.mark.parametrize(
+    ("subject", "reason", "stored"),
+    [
+        (SUBJECT, "reconfigure_successful", "refresh-new"),
+        ("someone-else", "wrong_account", "refresh-0"),
+    ],
+)
+async def test_reconfigure(hass, config_entry, subject, reason, stored) -> None:
+    form = await config_entry.start_reconfigure_flow(hass)
+    assert form["step_id"] == "reconfigure"
+    with patch(LOGIN, return_value=tokens(subject)), patch(SETUP, return_value=True):
+        result = await submit(hass, form["flow_id"])
+    assert result["reason"] == reason
+    assert config_entry.data[CONF_REFRESH_TOKEN] == stored

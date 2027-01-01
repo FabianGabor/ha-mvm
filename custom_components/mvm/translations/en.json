@@ -6,6 +6,9 @@
         "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
         "data": {
           "redirect_url": "The copied line or address"
+        },
+        "data_description": {
+          "redirect_url": "The line copied from the Chrome console, containing the omniapp://login address."
         }
       },
       "reauth_confirm": {
@@ -13,6 +16,19 @@
         "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
         "data": {
           "redirect_url": "The copied line or address"
+        },
+        "data_description": {
+          "redirect_url": "The line copied from the Chrome console, containing the omniapp://login address."
+        }
+      },
+      "reconfigure": {
+        "title": "Log in again",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
+        "data": {
+          "redirect_url": "The copied line or address"
+        },
+        "data_description": {
+          "redirect_url": "The line copied from the Chrome console, containing the omniapp://login address."
         }
       }
     },
@@ -25,7 +41,8 @@
     "abort": {
       "already_configured": "This account is already configured.",
       "reauth_successful": "Logged in again.",
-      "wrong_account": "Log in with the same account."
+      "wrong_account": "Log in with the same account.",
+      "reconfigure_successful": "Reconfigured successfully."
     }
   },
   "device": {

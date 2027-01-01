@@ -56,6 +56,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool:
     return True
 
 
+async def async_remove_config_entry_device(
+    hass: HomeAssistant,  # noqa: ARG001
+    entry: MvmConfigEntry,
+    device: dr.DeviceEntry,
+) -> bool:
+    """Allow deleting the device of a place that MVM no longer lists."""
+    account = account_id(entry.runtime_data)
+    current = {(DOMAIN, account)} | {
+        (DOMAIN, f"{account}_{place_id}") for place_id in entry.runtime_data.data.places
+    }
+    return not device.identifiers & current
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool:
     """Unload one account."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
