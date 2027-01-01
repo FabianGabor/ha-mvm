@@ -35,5 +35,9 @@ class MvmParseError(MvmError):
     """A response does not have the expected shape."""
 
 
+class MvmUnknownOutcomeError(MvmError):
+    """A reading was sent to be recorded, but it is unknown whether it was."""
+
+
 class MvmRejectedError(MvmError):
     """MVM refused the request, for example a meter reading."""

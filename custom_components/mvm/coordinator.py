@@ -103,10 +103,10 @@ def is_overdue(invoices: list[Invoice]) -> bool | None:
     return None if any(i.due_date is None for i in invoices) else False
 
 
-def dictation_open(meter: Meter) -> bool:
-    """Return whether a reading can be dictated today."""
+def dictation_open(meter: Meter) -> bool | None:
+    """Return whether a reading can be dictated today, ``None`` if unknown."""
     if not meter.dictation_enabled:
-        return False
+        return meter.dictation_enabled
     period = meter.dictation_period
     if period is None:
         return True

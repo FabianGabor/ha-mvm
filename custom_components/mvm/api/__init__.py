@@ -15,6 +15,7 @@ from .errors import (
     MvmRateLimitError,
     MvmRedirectError,
     MvmRejectedError,
+    MvmUnknownOutcomeError,
 )
 from .models import (
     DictationResult,
@@ -49,6 +50,7 @@ __all__ = [
     "MvmRateLimitError",
     "MvmRedirectError",
     "MvmRejectedError",
+    "MvmUnknownOutcomeError",
     "Period",
     "Place",
     "PreparedValue",

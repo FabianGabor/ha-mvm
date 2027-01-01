@@ -28,6 +28,7 @@ from .api import (
     Meter,
     MvmClient,
     MvmError,
+    MvmUnknownOutcomeError,
     ReadingInput,
     ReadingQuality,
 )
@@ -130,7 +131,11 @@ def _unusual(result: DictationResult, readings: list[ReadingInput]) -> bool:
     )
 
 
-def _check_echo(result: DictationResult, readings: list[ReadingInput]) -> None:
+def _check_echo(
+    result: DictationResult,
+    readings: list[ReadingInput],
+    error: str = "mismatched_answer",
+) -> None:
     """Refuse an answer about other registers or values than the submitted ones."""
     sent = sorted(
         (r.register.meter_serial, r.register.register_type, r.value) for r in readings
@@ -140,9 +145,7 @@ def _check_echo(result: DictationResult, readings: list[ReadingInput]) -> None:
         for v in result.values
     )
     if sent != answered:
-        raise HomeAssistantError(
-            translation_domain=DOMAIN, translation_key="mismatched_answer"
-        )
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key=error)
 
 
 def _echoed_value(value: str | None) -> int:
@@ -196,6 +199,11 @@ async def _async_report_reading(call: ServiceCall) -> ServiceResponse:
                 confirm=call.data[ATTR_CONFIRM],
                 allow_unusual=call.data[ATTR_ALLOW_UNUSUAL],
             )
+        except MvmUnknownOutcomeError as err:
+            await coordinator.async_request_refresh()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="unknown_outcome"
+            ) from err
         except MvmError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -223,7 +231,10 @@ async def _async_dictate(
         msg = "unusual_value"
         raise _invalid(msg)
     result = await client.async_start_dictation(meter.place, readings)
-    if result.status is not DictationStatus.FINISHED:
+    if result.status is DictationStatus.FINISHED:
+        # Already recorded: don't report success for something else.
+        _check_echo(result, readings, "unverified_record")
+    else:
         if result.session_id is None:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="no_session"

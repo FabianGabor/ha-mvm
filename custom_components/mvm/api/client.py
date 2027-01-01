@@ -1,5 +1,6 @@
 """Requests of the MVM API."""
 
+import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from .errors import (
     MvmConnectionError,
     MvmParseError,
     MvmRejectedError,
+    MvmUnknownOutcomeError,
 )
 from .models import (
     DictationResult,
@@ -34,7 +36,7 @@ from .parsers import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import AsyncIterator, Sequence
 
 _TIMEOUT = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)
 _METERS = "meroora/v3/meroorak"
@@ -54,10 +56,16 @@ class MvmClient:
 
     async def async_load_profile(self) -> None:
         """Select the profile that is active in the account."""
-        data = await self._async_request(
-            "POST", _PROFILES, {"szegmens": "LAKOSSAGI"}, with_profile=False
-        )
-        self._profile = parse_active_profile(data)
+        # The old selection stays while loading, for the requests running meanwhile,
+        # and after a connection error, which says nothing about the profile.
+        try:
+            data = await self._async_request(
+                "POST", _PROFILES, {"szegmens": "LAKOSSAGI"}, with_profile=False
+            )
+            self._profile = parse_active_profile(data)
+        except MvmRejectedError, MvmParseError:
+            self._profile = None
+            raise
 
     async def async_get_meters(self) -> tuple[Meter, ...]:
         """Return the meters with their last readings and dictation periods."""
@@ -96,19 +104,22 @@ class MvmClient:
         """
         Record the readings of a started dictation.
 
-        The request is sent once; it is not repeated even if the token is refused.
+        The request is sent once: it is not repeated when the token is refused or
+        the connection breaks. Without a readable answer the outcome is unknown.
         """
-        data = await self._async_request(
-            "PUT",
-            f"{_DICTATION}/befejezes",
-            {
-                **_dictation_body(place, readings),
-                "diktalasTipus": "HAGYOMANYOS",
-                "diktalasSessionId": session_id,
-                "jovahagyas": True,
-            },
-            retry=False,
-        )
+        body = {
+            **_dictation_body(place, readings),
+            "diktalasTipus": "HAGYOMANYOS",
+            "diktalasSessionId": session_id,
+            "jovahagyas": True,
+        }
+        try:
+            data = await self._async_request(
+                "PUT", f"{_DICTATION}/befejezes", body, once=True
+            )
+        except (MvmConnectionError, MvmParseError) as err:
+            msg = "It is unknown whether MVM recorded the reading"
+            raise MvmUnknownOutcomeError(msg) from err
         if isinstance(data, dict) and data.get("meroallasSztornozva") is True:
             msg = "MVM cancelled the reading"
             raise MvmRejectedError(msg)
@@ -119,13 +130,13 @@ class MvmClient:
         path: str,
         body: dict[str, Any] | None = None,
         *,
-        retry: bool = True,
+        once: bool = False,
         with_profile: bool = True,
     ) -> Any:
         profile = self._profile if with_profile else None
         token = await self._auth.async_access_token()
         status, data = await self._async_send(method, path, body, token, profile)
-        if status == HTTPStatus.UNAUTHORIZED and retry:
+        if status == HTTPStatus.UNAUTHORIZED and not once:
             # The server may have ended the session before the token expired.
             token = await self._auth.async_access_token(rejected=token)
             status, data = await self._async_send(method, path, body, token, profile)
@@ -157,14 +168,24 @@ class MvmClient:
         }
         if profile is not None:
             headers["Application-User-Profile"] = profile
+        payload: dict[str, Any] = {"json": body}
+        if method == "PUT" and body is not None:
+            # The only PUT records a reading. aiohttp resends a PUT when a
+            # kept-alive connection breaks, unless its body was a used-up stream.
+            raw = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+            headers["Content-Length"] = str(len(raw))
+            payload = {"data": _single_use(raw)}
         try:
             async with self._session.request(
                 method,
                 f"{API_URL}{path}",
                 headers=headers,
-                json=body,
+                **payload,
                 # A redirect would carry the token elsewhere.
                 allow_redirects=False,
+                # The status is checked here, whatever the session does.
+                raise_for_status=False,
                 timeout=_TIMEOUT,
             ) as response:
                 check_status(response)
@@ -174,9 +195,14 @@ class MvmClient:
         except (aiohttp.ClientError, TimeoutError) as err:
             msg = "MVM cannot be reached"
             raise MvmConnectionError(msg) from err
-        except ValueError as err:
+        except ValueError:
             msg = "MVM's response is not JSON"
-            raise MvmParseError(msg) from err
+            # The chained error would carry the response, with personal data.
+            raise MvmParseError(msg) from None
+
+
+async def _single_use(data: bytes) -> AsyncIterator[bytes]:
+    yield data
 
 
 def _dictation_body(place: Place, readings: Sequence[ReadingInput]) -> dict[str, Any]:

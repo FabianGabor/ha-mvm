@@ -226,6 +226,7 @@ class MvmAuth:
                 TOKEN_URL,
                 data={"client_id": CLIENT_ID, **data},
                 allow_redirects=False,
+                raise_for_status=False,
                 timeout=_TIMEOUT,
             ) as response:
                 check_status(response)
@@ -239,9 +240,10 @@ class MvmAuth:
         except (aiohttp.ClientError, TimeoutError) as err:
             msg = "MVM cannot be reached"
             raise MvmConnectionError(msg) from err
-        except ValueError as err:
+        except ValueError:
             msg = "MVM's token response is not JSON"
-            raise MvmParseError(msg) from err
+            # The chained error would carry the response, with the tokens.
+            raise MvmParseError(msg) from None
         return self._store(body)
 
     def _store(self, body: Any) -> Tokens:

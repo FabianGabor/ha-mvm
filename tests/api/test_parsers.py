@@ -154,3 +154,32 @@ def test_missing_current_list_is_an_error() -> None:
     del payload["aktualisSzamlaList"]
     with pytest.raises(MvmParseError):
         parse_invoices(payload)
+
+
+@pytest.mark.parametrize(
+    ("flag", "status", "settled"),
+    [
+        (True, "NYITOTT", None),
+        (False, "KIEGYENLITETT", None),
+        (True, "?", True),
+        (None, "NYITOTT", False),
+    ],
+)
+def test_disagreeing_settlement_is_unknown(flag, status, settled) -> None:
+    payload = invoices_payload()
+    info = payload["aktualisSzamlaList"][0]["szamlaInfo"]
+    info["kiegyenlitett"], info["status"] = flag, status
+    assert parse_invoices(payload).invoices[0].settled is settled
+
+
+def test_unknown_dictation_button_is_not_disabled() -> None:
+    payload = meters_payload()
+    payload["meroorak"][0]["funkciok"] = {}
+    assert parse_meters(payload)[0].dictation_enabled is None
+
+
+def test_invoice_with_an_empty_place_uses_the_one_of_its_group() -> None:
+    payload = invoices_payload()
+    entry = payload["legutobbiSzamlaList"][0]["szamlaList"][0]
+    entry["felhasznalasiHely"] = None
+    assert {i.place_id for i in parse_invoices(payload).invoices} == {"FH1"}

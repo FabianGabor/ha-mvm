@@ -1,11 +1,10 @@
 """Immutable results of the client."""
 
+# Needed at runtime too, for typing.get_type_hints() on the public models.
+from collections.abc import Mapping  # noqa: TC003
 from dataclasses import dataclass
+from datetime import date  # noqa: TC003
 from enum import StrEnum
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from datetime import date
 
 
 class Utility(StrEnum):
@@ -83,7 +82,7 @@ class Meter:
     registers: tuple[Register, ...]
     dictation_period: Period | None
     annual_reading_period: Period | None
-    dictation_enabled: bool
+    dictation_enabled: bool | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +106,7 @@ class Invoices:
     total_due: int | None
     invoices: tuple[Invoice, ...]
     places: tuple[Place, ...]
-    balances: dict[str, int]
+    balances: Mapping[str, int]
 
 
 @dataclass(frozen=True, slots=True)

@@ -113,6 +113,12 @@
     },
     "mismatched_answer": {
       "message": "MVM's answer is about other readings than the submitted ones, so nothing was recorded."
+    },
+    "unverified_record": {
+      "message": "MVM reports the dictation as finished, but its answer does not match the submitted readings. Check at MVM before submitting again."
+    },
+    "unknown_outcome": {
+      "message": "It is unknown whether MVM recorded the reading. Check at MVM before submitting again."
     }
   },
   "services": {

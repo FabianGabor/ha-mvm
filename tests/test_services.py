@@ -1,5 +1,7 @@
 """Dictating a reading."""
 
+import asyncio
+import json
 from typing import Any
 
 import probatio as vol
@@ -15,10 +17,11 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
+from custom_components.mvm.api.const import TOKEN_URL
 from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.services import _echoed_value
 
-from .conftest import DICTATION_URL, SUBJECT
+from .conftest import DICTATION_URL, SUBJECT, token_response
 from .test_init import setup
 
 VALIDATE = f"{DICTATION_URL}/meroallas-validacio"
@@ -100,7 +103,8 @@ async def test_confirmed(hass, mvm, config_entry, frozen) -> None:
     assert result["recorded"] is True
     assert result["expected_invoice"] == "5 000 Ft"
     assert calls(mvm) == [VALIDATE, START, FINISH]
-    body = next(c[2] for c in mvm.mock_calls if str(c[1]) == FINISH)
+    sent = next(c[2] for c in mvm.mock_calls if str(c[1]) == FINISH)
+    body = json.loads(b"".join([chunk async for chunk in sent]))
     assert body["jovahagyas"] is True
     assert body["diktalasSessionId"] == "S1"
     assert body["felhasznalasiHelyAzonosito"] == {"id": "FH1"}
@@ -237,3 +241,53 @@ async def test_refused_finish_is_not_repeated(hass, mvm, config_entry, frozen) -
     with pytest.raises(HomeAssistantError):
         await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
     assert calls(mvm).count(FINISH) == 1
+
+
+async def test_finished_for_other_values_is_not_a_success(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    mvm.post(VALIDATE, json=prepared("OK"))
+    mvm.post(
+        START,
+        json={
+            "diktalasAllapot": "BEFEJEZETT",
+            "elokeszitettAdatok": prepared("OK", value=12000),
+        },
+    )
+    with pytest.raises(HomeAssistantError) as error:
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert error.value.translation_key == "unverified_record"
+    assert FINISH not in calls(mvm)
+
+
+@pytest.mark.parametrize("answer", [{"status": 500}, {"exc": TimeoutError}])
+async def test_unknown_outcome_is_told(hass, mvm, config_entry, frozen, answer) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    mvm.clear_requests()
+    mvm.post(TOKEN_URL, json=token_response())
+    mvm.post(VALIDATE, json=prepared("OK"))
+    mvm.post(
+        START,
+        json={
+            "diktalasAllapot": "ELOKESZITETT",
+            "elokeszitettAdatok": {**prepared("OK"), "diktalasSessionId": "S1"},
+        },
+    )
+    mvm.put(FINISH, **answer)
+    with pytest.raises(HomeAssistantError) as error:
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert error.value.translation_key == "unknown_outcome"
+
+
+async def test_dictations_of_a_place_do_not_overlap(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    await asyncio.gather(
+        report(hass, readings, confirm=True), report(hass, readings, confirm=True)
+    )
+    assert calls(mvm) == [VALIDATE, START, FINISH] * 2
