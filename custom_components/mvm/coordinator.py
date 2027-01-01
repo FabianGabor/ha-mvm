@@ -138,12 +138,20 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         # Never queue a second write: after an unclear one it could record twice.
         self.dictating = False
         self.unloading = False
+        # MVM's Retry-After holds for every update, not only the scheduled one.
+        self._retry_at = 0.0
 
     async def _async_update_data(self) -> MvmData:
         async with self.client_lock:
             # A new client takes over, so the old one must not use the token.
             if self.unloading:
                 return self.data
+            if (wait := self._retry_at - self.hass.loop.time()) > 0:
+                raise UpdateFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="rate_limited",
+                    retry_after=wait,
+                )
             return await self._async_download()
 
     async def _async_download(self) -> MvmData:
@@ -162,6 +170,7 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 translation_domain=DOMAIN, translation_key="auth_failed"
             ) from err
         except MvmRateLimitError as err:
+            self._retry_at = self.hass.loop.time() + (err.retry_after or 0)
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="rate_limited",
