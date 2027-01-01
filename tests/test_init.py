@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 import pytest
+from aiomvm.const import TOKEN_URL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -16,7 +17,6 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
-from custom_components.mvm.api.const import TOKEN_URL
 from custom_components.mvm.const import CONF_REFRESH_TOKEN, DOMAIN, UPDATE_INTERVAL
 from custom_components.mvm.diagnostics import async_get_config_entry_diagnostics
 

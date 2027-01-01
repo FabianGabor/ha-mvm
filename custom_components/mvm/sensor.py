@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from aiomvm import Invoice, Period, Register, Utility
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -12,7 +13,6 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
 
-from .api import Invoice, Period, Register, Utility
 from .const import CURRENCY
 from .coordinator import MvmCoordinator, MvmData, next_due_date
 from .entity import (

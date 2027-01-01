@@ -12,10 +12,10 @@ from .coordinator import MvmCoordinator
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+    from aiomvm import Meter, Register
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from .api import Meter, Register
     from .data import MvmConfigEntry
 
 

@@ -7,6 +7,7 @@ from types import ModuleType
 
 import probatio as vol
 import pytest
+from aiomvm import MvmClient, MvmRateLimitError
 from homeassistant.auth.models import User
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context
@@ -15,7 +16,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.mvm import async_remove_config_entry_device
-from custom_components.mvm.api import MvmClient, MvmRateLimitError
 from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.coordinator import MvmData, dictation_open
 from custom_components.mvm.services import SERVICE_REPORT_READING, _whole_number

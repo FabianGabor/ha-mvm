@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING
 
+from aiomvm import MvmAuth, MvmClient
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
@@ -9,7 +10,6 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import MvmAuth, MvmClient
 from .const import CONF_REFRESH_TOKEN, DOMAIN, MANUFACTURER
 from .coordinator import MvmCoordinator
 from .services import async_setup_services

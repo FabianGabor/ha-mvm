@@ -5,13 +5,13 @@ import json
 from typing import Any
 
 import pytest
+from aiomvm.const import API_URL, TOKEN_URL
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
-from custom_components.mvm.api.const import API_URL, TOKEN_URL
 from custom_components.mvm.const import CONF_REFRESH_TOKEN, DOMAIN
 
 FROZEN_TIME = "2027-01-10T12:00:00+01:00"
