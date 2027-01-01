@@ -90,6 +90,11 @@ class MvmPlaceEntity(MvmEntity):
             self._attr_device_info["via_device_id"] = coordinator.account_device_id
 
     @property
+    def available(self) -> bool:
+        """Return whether the account still lists the place."""
+        return super().available and self.place_id in self.coordinator.data.places
+
+    @property
     def meter(self) -> Meter | None:
         """Return the meters of the place."""
         return self.coordinator.data.meter(self.place_id)

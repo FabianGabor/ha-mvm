@@ -16,6 +16,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 )
 
 from custom_components.mvm.const import DOMAIN
+from custom_components.mvm.services import _echoed_value
 
 from .conftest import DICTATION_URL, SUBJECT
 from .test_init import setup
@@ -155,6 +156,11 @@ async def test_answer_about_other_readings_is_refused(
         await report(hass, readings, confirm=True, allow_unusual=True)
     assert error.value.translation_key == "mismatched_answer"
     assert calls(mvm) == [VALIDATE]
+
+
+@pytest.mark.parametrize("echo", ["12100,4", "12099,6"])
+def test_fraction_is_another_value(echo: str) -> None:
+    assert _echoed_value(echo) == -1
 
 
 @pytest.mark.parametrize("value", [12100.9, -0.5, True, "x", -1, 100_000_000])

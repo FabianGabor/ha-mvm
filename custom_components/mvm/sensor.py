@@ -58,6 +58,19 @@ def _amount_due(data: MvmData, place_id: str | None) -> int | None:
     return sum(amount for amount in amounts if amount is not None)
 
 
+def _next_due(data: MvmData, place_id: str | None) -> date | None:
+    # An invoice that may be unpaid could be due before the known ones.
+    if data.unknown_invoices(place_id):
+        return None
+    return next_due_date(data.open_invoices(place_id))
+
+
+def _open_count(data: MvmData, _: str | None) -> int | None:
+    if data.invoices is None or data.unknown_invoices():
+        return None
+    return len(data.open_invoices())
+
+
 def _invoice_attributes(invoice: Invoice) -> dict[str, Any]:
     return {
         "invoice_number": invoice.number,
@@ -134,7 +147,7 @@ _SHARED = (
     ),
     _date(
         "next_due_date",
-        value_fn=lambda data, place: next_due_date(data.open_invoices(place)),
+        value_fn=_next_due,
         exists_fn=_has_invoices,
     ),
 )
@@ -143,9 +156,7 @@ ACCOUNT_SENSORS = (
     *_SHARED,
     MvmSensorDescription(
         key="open_invoices",
-        value_fn=lambda data, _: (
-            None if data.invoices is None else len(data.open_invoices())
-        ),
+        value_fn=_open_count,
         exists_fn=_has_invoices,
     ),
 )

@@ -110,11 +110,14 @@ def _token_claims(token: str) -> tuple[str, str | None]:
         claims = json.loads(
             base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
         )
-        subject = str(claims["sub"])
+        subject = claims["sub"]
         username = claims.get("email") or claims.get("preferred_username")
     except (AttributeError, IndexError, KeyError, TypeError, ValueError) as err:
         msg = "The access token cannot be read"
         raise MvmParseError(msg) from err
+    if not isinstance(subject, str) or not subject.strip():
+        msg = "The access token has no subject"
+        raise MvmParseError(msg)
     return subject, str(username) if username else None
 
 
