@@ -17,6 +17,7 @@ from .errors import (
     MvmAuthError,
     MvmConnectionError,
     MvmParseError,
+    MvmRateLimitError,
     MvmRejectedError,
     MvmUnknownOutcomeError,
 )
@@ -113,10 +114,15 @@ class MvmClient:
             "diktalasSessionId": session_id,
             "jovahagyas": True,
         }
+        # Before the boundary of the unknown outcome: if this fails, nothing was sent.
+        await self._auth.async_access_token()
         try:
             data = await self._async_request(
                 "PUT", f"{_DICTATION}/befejezes", body, once=True
             )
+        except MvmRateLimitError:
+            # MVM refused the request, so nothing was recorded.
+            raise
         except (MvmConnectionError, MvmParseError) as err:
             msg = "It is unknown whether MVM recorded the reading"
             raise MvmUnknownOutcomeError(msg) from err
@@ -196,9 +202,11 @@ class MvmClient:
             msg = "MVM cannot be reached"
             raise MvmConnectionError(msg) from err
         except ValueError:
-            msg = "MVM's response is not JSON"
-            # The chained error would carry the response, with personal data.
-            raise MvmParseError(msg) from None
+            pass
+        # Raised outside the handler: the JSON error would stay attached as the
+        # context, with the response and its personal data.
+        msg = "MVM's response is not JSON"
+        raise MvmParseError(msg)
 
 
 async def _single_use(data: bytes) -> AsyncIterator[bytes]:

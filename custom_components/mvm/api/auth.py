@@ -112,9 +112,15 @@ def _token_claims(token: str) -> tuple[str, str | None]:
         )
         subject = claims["sub"]
         username = claims.get("email") or claims.get("preferred_username")
-    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as err:
+    except AttributeError, IndexError, KeyError, TypeError, ValueError:
+        subject = username = None
+        unreadable = True
+    else:
+        unreadable = False
+    # Outside the handler, so that no error carries the claims.
+    if unreadable:
         msg = "The access token cannot be read"
-        raise MvmParseError(msg) from err
+        raise MvmParseError(msg)
     if not isinstance(subject, str) or not subject.strip():
         msg = "The access token has no subject"
         raise MvmParseError(msg)
@@ -241,10 +247,13 @@ class MvmAuth:
             msg = "MVM cannot be reached"
             raise MvmConnectionError(msg) from err
         except ValueError:
-            msg = "MVM's token response is not JSON"
-            # The chained error would carry the response, with the tokens.
-            raise MvmParseError(msg) from None
-        return self._store(body)
+            pass
+        else:
+            return self._store(body)
+        # Raised outside the handler: the JSON error would stay attached as the
+        # context, with the response and its tokens.
+        msg = "MVM's token response is not JSON"
+        raise MvmParseError(msg)
 
     def _store(self, body: Any) -> Tokens:
         # MVM may have invalidated the old refresh token: keep the new one even if
