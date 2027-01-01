@@ -8,6 +8,7 @@ from types import ModuleType
 import probatio as vol
 import pytest
 from aiomvm import MvmClient, MvmRateLimitError
+from aiomvm.const import TOKEN_URL
 from homeassistant.auth.models import User
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context
@@ -20,7 +21,7 @@ from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.coordinator import MvmData, dictation_open
 from custom_components.mvm.services import SERVICE_REPORT_READING, _whole_number
 
-from .conftest import SUBJECT
+from .conftest import PROFILES_URL, SUBJECT, token_response
 from .test_init import setup
 from .test_services import report, sensor
 
@@ -61,7 +62,7 @@ async def test_rate_limit_delays_the_next_update(
     monkeypatch.setattr(MvmClient, "async_get_meters", limited)
     await coordinator.async_refresh()
     assert isinstance(coordinator.last_exception, UpdateFailed)
-    assert coordinator.last_exception.retry_after == 120
+    assert coordinator.last_exception.retry_after == 121
 
     # Any other update before that time sends no request either.
     monkeypatch.undo()
@@ -81,6 +82,20 @@ async def test_rate_limit_delays_the_next_update(
     frozen.tick(1)
     await coordinator.async_refresh()
     assert coordinator.last_update_success
+
+
+@pytest.mark.parametrize("header", ["0", "1"])
+async def test_too_short_retry_after_does_not_loop(
+    hass, mvm, config_entry, frozen, header
+) -> None:
+    await setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+    mvm.clear_requests()
+    mvm.post(TOKEN_URL, json=token_response())
+    mvm.post(PROFILES_URL, status=429, headers={"Retry-After": header})
+    await coordinator.async_refresh()
+    assert coordinator.last_exception.retry_after == 61
+    assert coordinator.retry_wait() == pytest.approx(60, abs=1)
 
 
 def test_without_invoices_there_is_nothing_unknown() -> None:

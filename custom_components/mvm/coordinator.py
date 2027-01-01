@@ -83,6 +83,14 @@ class MvmData:
         ]
 
 
+# MVM may ask for no wait at all, which would repeat the request at once.
+_MIN_RETRY_SECONDS = 60
+# How long the values of a cancelled dictation are not sent again.
+_CANCELLED_BLOCK_SECONDS = 600
+
+type Target = tuple[str, list[tuple[str, int]]]
+
+
 def next_due_date(invoices: list[Invoice]) -> date | None:
     """Return the earliest due date; unknown if any invoice lacks one."""
     if any(i.due_date is None for i in invoices):
@@ -140,13 +148,45 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self.unloading = False
         # MVM's Retry-After holds for every update, not only the scheduled one.
         self._retry_at = 0.0
+        self._cancelled: tuple[Target, float] | None = None
+
+    def retry_wait(self) -> float:
+        """Return how long MVM still wants no requests."""
+        return max(self._retry_at - self.hass.loop.time(), 0)
+
+    def rate_limited(self, retry_after: float | None) -> float | None:
+        """Remember the Retry-After of MVM and return the delay to keep."""
+        if retry_after is None:
+            return None
+        delay = max(retry_after, _MIN_RETRY_SECONDS)
+        self._retry_at = max(self._retry_at, self.hass.loop.time() + delay)
+        return delay
+
+    def write_cancelled(self, target: Target) -> None:
+        """Handle a dictation whose caller is gone and cannot learn the outcome."""
+        LOGGER.warning(
+            "A dictation was cancelled while it was being sent; "
+            "check on MVM whether the reading was recorded"
+        )
+        self._cancelled = (target, self.hass.loop.time() + _CANCELLED_BLOCK_SECONDS)
+        if self.config_entry is not None:
+            self.config_entry.async_create_task(
+                self.hass, self.async_refresh(), "mvm refresh after a cancellation"
+            )
+
+    def maybe_recorded(self, target: Target) -> bool:
+        """Return whether a cancelled dictation has just sent these values."""
+        if self._cancelled is None:
+            return False
+        sent, until = self._cancelled
+        return sent == target and self.hass.loop.time() < until
 
     async def _async_update_data(self) -> MvmData:
         async with self.client_lock:
             # A new client takes over, so the old one must not use the token.
             if self.unloading:
                 return self.data
-            if (wait := self._retry_at - self.hass.loop.time()) > 0:
+            if (wait := self.retry_wait()) > 0:
                 raise UpdateFailed(
                     translation_domain=DOMAIN,
                     translation_key="rate_limited",
@@ -171,11 +211,11 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 translation_domain=DOMAIN, translation_key="auth_failed"
             ) from err
         except MvmRateLimitError as err:
-            self._retry_at = self.hass.loop.time() + (err.retry_after or 0)
+            delay = self.rate_limited(err.retry_after)
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="rate_limited",
-                retry_after=err.retry_after,
+                retry_after=None if delay is None else delay + 1,
             ) from err
         except MvmError as err:
             raise UpdateFailed(

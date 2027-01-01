@@ -1,6 +1,9 @@
 """The action that dictates meter readings."""
 
+import asyncio
 import re
+from contextlib import suppress
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import probatio as vol
@@ -10,6 +13,7 @@ from aiomvm import (
     Meter,
     MvmClient,
     MvmError,
+    MvmRateLimitError,
     MvmUnknownOutcomeError,
     ReadingInput,
     ReadingQuality,
@@ -38,7 +42,9 @@ from .coordinator import dictation_open
 from .entity import account_id
 
 if TYPE_CHECKING:
-    from .coordinator import MvmCoordinator
+    from collections.abc import Callable, Coroutine, Mapping
+
+    from .coordinator import MvmCoordinator, Target
 
 SERVICE_REPORT_READING = "report_reading"
 ATTR_READINGS = "readings"
@@ -199,9 +205,7 @@ async def _async_report_reading(call: ServiceCall) -> ServiceResponse:
         coordinator.dictating = False
 
 
-def _target(
-    meter: Meter, readings: list[ReadingInput]
-) -> tuple[str, list[tuple[str, int]]]:
+def _target(meter: Meter, readings: list[ReadingInput]) -> Target:
     """Return which value goes to which register, in a stable order."""
     return meter.place.id, sorted((r.register.key, r.value) for r in readings)
 
@@ -209,7 +213,7 @@ def _target(
 async def _async_report_alone(
     call: ServiceCall,
     coordinator: MvmCoordinator,
-    target: tuple[str, list[tuple[str, int]]],
+    target: Target,
 ) -> ServiceResponse:
     try:
         # The refresh afterwards needs the lock too, so it stays outside.
@@ -225,12 +229,18 @@ async def _async_report_alone(
                 msg = "stale_data"
                 raise _invalid(msg)
             _check(meter, readings)
+            if coordinator.retry_wait() > 0:
+                msg = "rate_limited"
+                raise _invalid(msg)
+            if call.data[ATTR_CONFIRM] and coordinator.maybe_recorded(target):
+                msg = "cancelled_dictation"
+                raise _invalid(msg)
             response = await _async_dictate(
                 coordinator.client,
                 meter,
                 readings,
-                confirm=call.data[ATTR_CONFIRM],
-                allow_unusual=call.data[ATTR_ALLOW_UNUSUAL],
+                call.data,
+                on_cancel=partial(coordinator.write_cancelled, target),
             )
     except MvmUnknownOutcomeError as err:
         await coordinator.async_refresh()
@@ -238,32 +248,63 @@ async def _async_report_alone(
             translation_domain=DOMAIN, translation_key="unknown_outcome"
         ) from err
     except MvmError as err:
+        if isinstance(err, MvmRateLimitError):
+            coordinator.rate_limited(err.retry_after)
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="dictation_failed",
             translation_placeholders={"error": str(err)},
         ) from err
+    except HomeAssistantError as err:
+        # MVM says it is finished, so the data has to be read again.
+        if err.translation_key == "unverified_record":
+            await coordinator.async_refresh()
+        raise
     if response["recorded"]:
         await coordinator.async_refresh()
     return response
+
+
+async def _async_to_end[T](
+    write: Coroutine[Any, Any, T], on_cancel: Callable[[], None]
+) -> T:
+    """
+    Let a request that may record a reading end even if the caller is cancelled.
+
+    Otherwise a restarted script could send the next one while MVM still works.
+    """
+    task = asyncio.ensure_future(write)
+    try:
+        # Unlike awaiting the task, ``wait`` does not cancel it with the caller.
+        await asyncio.wait([task])
+    except asyncio.CancelledError:
+        while not task.done():
+            with suppress(asyncio.CancelledError):
+                await asyncio.wait([task])
+        if not task.cancelled():
+            task.exception()  # Retrieved: the caller cannot be told anyway.
+        on_cancel()
+        raise
+    return task.result()
 
 
 async def _async_dictate(
     client: MvmClient,
     meter: Meter,
     readings: list[ReadingInput],
-    *,
-    confirm: bool,
-    allow_unusual: bool,
+    options: Mapping[str, Any],
+    on_cancel: Callable[[], None],
 ) -> dict[str, Any]:
     checked = await client.async_validate_readings(meter.place, readings)
     _check_echo(checked, readings)
-    if not confirm:
+    if not options[ATTR_CONFIRM]:
         return _response(checked, recorded=False)
-    if not allow_unusual and _unusual(checked, readings):
+    if not options[ATTR_ALLOW_UNUSUAL] and _unusual(checked, readings):
         msg = "unusual_value"
         raise _invalid(msg)
-    result = await client.async_start_dictation(meter.place, readings)
+    result = await _async_to_end(
+        client.async_start_dictation(meter.place, readings), on_cancel
+    )
     if result.status is DictationStatus.FINISHED:
         # Already recorded: don't report success for something else.
         _check_echo(result, readings, "unverified_record")
@@ -273,10 +314,13 @@ async def _async_dictate(
                 translation_domain=DOMAIN, translation_key="no_session"
             )
         _check_echo(result, readings)
-        if not allow_unusual and _unusual(result, readings):
+        if not options[ATTR_ALLOW_UNUSUAL] and _unusual(result, readings):
             msg = "unusual_value"
             raise _invalid(msg)
-        await client.async_finish_dictation(meter.place, readings, result.session_id)
+        await _async_to_end(
+            client.async_finish_dictation(meter.place, readings, result.session_id),
+            on_cancel,
+        )
     return _response(result, recorded=True)
 
 

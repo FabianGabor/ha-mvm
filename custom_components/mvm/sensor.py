@@ -97,7 +97,13 @@ def _latest_invoice(data: MvmData, place_id: str | None) -> Invoice | None:
     # Without all the dates nothing tells which invoice is the latest.
     if len(invoices) > 1 and any(i.due_date is None for i in invoices):
         return None
-    return max(invoices, key=lambda i: i.due_date or date.min, default=None)
+    latest = max(invoices, key=lambda i: i.due_date or date.min, default=None)
+    # Neither do the dates of invoices that differ but are due on the same day.
+    if latest and any(
+        i.due_date == latest.due_date and i.amount != latest.amount for i in invoices
+    ):
+        return None
+    return latest
 
 
 def _balance(data: MvmData, place_id: str | None) -> int | None:

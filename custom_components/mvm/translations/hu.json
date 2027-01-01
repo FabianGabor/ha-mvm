@@ -142,6 +142,9 @@
     },
     "stale_data": {
       "message": "Az utolsó adatfrissítés nem sikerült. Diktálni csak sikeres frissítés után lehet."
+    },
+    "cancelled_dictation": {
+      "message": "Egy megszakított diktálás az imént elküldte ezeket az értékeket. Ellenőrizd az MVM-nél, hogy rögzült-e, vagy próbáld újra 10 perc múlva."
     }
   },
   "services": {

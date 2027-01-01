@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import probatio as vol
 import pytest
-from aiomvm import MvmClient
+from aiomvm import MvmClient, MvmUnknownOutcomeError
 from aiomvm.const import TOKEN_URL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
@@ -309,8 +309,10 @@ async def test_dictations_of_a_place_do_not_overlap(
         first = asyncio.create_task(report(hass, readings, confirm=True))
         for _ in range(20):
             await asyncio.sleep(0)
-        with pytest.raises(ServiceValidationError) as error:
-            await report(hass, readings, confirm=True)
+        # Without the guard this call would wait for the lock forever.
+        async with asyncio.timeout(5):
+            with pytest.raises(ServiceValidationError) as error:
+                await report(hass, readings, confirm=True)
         assert error.value.translation_key == "dictation_running"
     assert (await first)["recorded"]
     assert calls(mvm) == [VALIDATE, START, FINISH]
@@ -474,3 +476,144 @@ async def test_failed_unload_keeps_updating(
         with pytest.raises(failure):
             await async_unload_entry(hass, config_entry)
     assert not coordinator.unloading
+
+
+async def spin() -> None:
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize("step", ["async_start_dictation", "async_finish_dictation"])
+async def test_cancelled_write_ends_and_is_not_repeated(
+    hass, mvm, config_entry, frozen, monkeypatch, caplog, step
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    original = getattr(MvmClient, step)
+    sending, release, ended = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def slow(self: MvmClient, *args: Any):
+        sending.set()
+        await release.wait()
+        result = await original(self, *args)
+        ended.set()
+        return result
+
+    monkeypatch.setattr(MvmClient, step, slow)
+    mvm.mock_calls.clear()
+    task = asyncio.create_task(report(hass, readings, confirm=True))
+    await sending.wait()
+    task.cancel()
+    await spin()
+    # A second cancellation must not abandon the request either.
+    task.cancel()
+    await spin()
+    assert not task.done()
+    assert config_entry.runtime_data.dictating
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert ended.is_set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "check on MVM" in caplog.text
+    assert PROFILES_URL in [str(call[1]) for call in mvm.mock_calls]
+    assert (FINISH in calls(mvm)) is (step == "async_finish_dictation")
+
+    monkeypatch.setattr(MvmClient, step, original)
+    mvm.mock_calls.clear()
+    with pytest.raises(ServiceValidationError) as error:
+        await report(hass, readings, confirm=True)
+    assert error.value.translation_key == "cancelled_dictation"
+    assert calls(mvm) == []
+    # Checking only records nothing, and other values may be sent.
+    assert not (await report(hass, readings))["recorded"]
+    frozen.tick(601)
+    assert (await report(hass, readings, confirm=True))["recorded"]
+
+
+async def test_cancelled_write_that_fails(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    sending, release = asyncio.Event(), asyncio.Event()
+
+    async def failing(*_: Any):
+        sending.set()
+        await release.wait()
+        raise MvmUnknownOutcomeError
+
+    monkeypatch.setattr(MvmClient, "async_finish_dictation", failing)
+    task = asyncio.create_task(
+        report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    )
+    await sending.wait()
+    task.cancel()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not config_entry.runtime_data.dictating
+
+
+async def test_rate_limited_dictation_waits(hass, mvm, config_entry, frozen) -> None:
+    await setup(hass, config_entry)
+    mvm.post(VALIDATE, status=429, headers={"Retry-After": "600"})
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    with pytest.raises(HomeAssistantError):
+        await report(hass, readings)
+    with pytest.raises(ServiceValidationError) as error:
+        await report(hass, readings)
+    assert error.value.translation_key == "rate_limited"
+    assert calls(mvm) == [VALIDATE]
+    assert config_entry.runtime_data.last_update_success
+
+
+@pytest.mark.parametrize("outcome", ["unknown", "unverified"])
+async def test_update_follows_an_unclear_record(
+    hass, mvm, config_entry, frozen, outcome
+) -> None:
+    await setup(hass, config_entry)
+    if outcome == "unknown":
+        mvm.put(FINISH, status=500)
+        dictation(mvm)
+    else:
+        mvm.post(VALIDATE, json=prepared("OK"))
+        mvm.post(
+            START,
+            json={
+                "diktalasAllapot": "BEFEJEZETT",
+                "elokeszitettAdatok": prepared("OK", value=12000),
+            },
+        )
+    # An active cooldown must not delay the update.
+    await config_entry.runtime_data.async_request_refresh()
+    mvm.mock_calls.clear()
+    with pytest.raises(HomeAssistantError):
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert PROFILES_URL in [str(call[1]) for call in mvm.mock_calls]
+
+
+async def test_register_order_does_not_matter(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    mvm.mock_calls.clear()
+    resolve = services._resolve
+    seen: list[int] = []
+
+    def reordered(*args: Any):
+        coordinator, meter, readings = resolve(*args)
+        seen.append(len(readings))
+        return coordinator, meter, readings[::-1] if len(seen) > 1 else readings
+
+    monkeypatch.setattr(services, "_resolve", reordered)
+    readings = {
+        sensor(hass, "FH1_E100-1"): 12100,
+        sensor(hass, "FH1_E100-2"): 12100,
+    }
+    with pytest.raises(HomeAssistantError) as error:
+        await report(hass, readings)
+    # Past the comparison: MVM's mock answers about one register only.
+    assert error.value.translation_key == "mismatched_answer"
