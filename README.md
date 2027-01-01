@@ -21,13 +21,13 @@ Béta kiadásokhoz kapcsold be a HACS-eszközön a „Pre-release” kapcsolót.
 
 ## Biztonság és adatvédelem
 
-- Az MVM bejelentkezését reCAPTCHA védi, ezért a saját böngésződben lépsz be, és az integráció beállításakor egy kimásolt sort illesztesz be (az űrlap leírja a lépéseket). A jelszavad nem jut el a Home Assistanthoz. Csak a bejelentkezéskor kapott megújító tokent menti el a Home Assistant beállításai közé. A token a Home Assistant mentéseiben is benne van, ezért a mentéseket védd.
+- Az MVM bejelentkezését reCAPTCHA védi, ezért a saját böngésződben lépsz be, és az integráció beállításakor egy kimásolt címet illesztesz be (az űrlap leírja a lépéseket). A jelszavad nem jut el a Home Assistanthoz. Csak a bejelentkezéskor kapott megújító tokent menti el a Home Assistant beállításai közé. A token a Home Assistant mentéseiben is benne van, ezért a mentéseket védd.
 - A diagnosztika nem tartalmaz nevet, címet, azonosítót, összeget vagy mérőállást.
 - Az adatok 6 óránként frissülnek.
 
 ## Beállítási adatok
 
-A beállításhoz egyetlen mező van: a bejelentkezés után a Chrome konzoljából kimásolt sor, benne az `omniapp://login?...` címmel. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
+A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome vagy Edge böngészőben, F12 → Network fül (Preserve log bepipálva), az `authenticate` vagy `auth` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
 
 ## Adatfrissítés
 

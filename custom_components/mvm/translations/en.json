@@ -3,32 +3,32 @@
     "step": {
       "user": {
         "title": "Log in to your MVM Next account",
-        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12, select the Network tab and tick Preserve log.\n2. In the same tab open the [MVM login]({url}) and log in.\n3. The page seems to stay where it is, and the console may show an error about the `omniapp` address. That is expected. In the Network list click the request with status 302 whose name starts with `authenticate` or `auth`.\n4. On the Headers tab, under Response Headers, copy the value of `Location`. It starts with `omniapp://login?`\n5. Paste it here within a minute. If it has expired, open the link again and copy the new value.",
         "data": {
-          "redirect_url": "The copied line or address"
+          "redirect_url": "Value of the Location header"
         },
         "data_description": {
-          "redirect_url": "The line copied from the Chrome console, containing the omniapp://login address."
+          "redirect_url": "The address starting with omniapp://login, copied from the Location header of the 302 response on the Network tab."
         }
       },
       "reauth_confirm": {
         "title": "Log in again",
-        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12, select the Network tab and tick Preserve log.\n2. In the same tab open the [MVM login]({url}) and log in.\n3. The page seems to stay where it is, and the console may show an error about the `omniapp` address. That is expected. In the Network list click the request with status 302 whose name starts with `authenticate` or `auth`.\n4. On the Headers tab, under Response Headers, copy the value of `Location`. It starts with `omniapp://login?`\n5. Paste it here within a minute. If it has expired, open the link again and copy the new value.",
         "data": {
-          "redirect_url": "The copied line or address"
+          "redirect_url": "Value of the Location header"
         },
         "data_description": {
-          "redirect_url": "The line copied from the Chrome console, containing the omniapp://login address."
+          "redirect_url": "The address starting with omniapp://login, copied from the Location header of the 302 response on the Network tab."
         }
       },
       "reconfigure": {
         "title": "Log in again",
-        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12, select the Network tab and tick Preserve log.\n2. In the same tab open the [MVM login]({url}) and log in.\n3. The page seems to stay where it is, and the console may show an error about the `omniapp` address. That is expected. In the Network list click the request with status 302 whose name starts with `authenticate` or `auth`.\n4. On the Headers tab, under Response Headers, copy the value of `Location`. It starts with `omniapp://login?`\n5. Paste it here within a minute. If it has expired, open the link again and copy the new value.",
         "data": {
-          "redirect_url": "The copied line or address"
+          "redirect_url": "Value of the Location header"
         },
         "data_description": {
-          "redirect_url": "The line copied from the Chrome console, containing the omniapp://login address."
+          "redirect_url": "The address starting with omniapp://login, copied from the Location header of the 302 response on the Network tab."
         }
       }
     },
