@@ -191,11 +191,54 @@ async def test_requests_per_update_are_limited() -> None:
     assert len(client.asked) == 10
 
 
-async def test_invoices_without_explanation_are_left_alone() -> None:
-    client = Client({})
-    bills = invoices(("1", 1, "FH1"), available=False)
-    assert await finder(client).async_find(METERS, bills) == ({}, None)
-    assert client.asked == []
+async def test_invoices_without_explanation_are_tried_last() -> None:
+    client = Client({"flagged": billing("E1", "A1"), "unflagged": billing("E2", "H")})
+    bills = Invoices(
+        total_due=None,
+        invoices=(
+            *invoices(("unflagged", 9, "FH1"), available=False).invoices,
+            *invoices(("flagged", 1, "FH1"), available=True).invoices,
+        ),
+        places=(),
+        balances={},
+    )
+    tariffs = finder(client)
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}
+    assert client.asked == ["flagged", "unflagged"]
+    assert tariffs.report()["invoices_by_explanation_flag"] == {"true": 1, "false": 1}
+
+
+async def test_report_holds_no_serials_or_numbers() -> None:
+    answer = BillingData(
+        ("E1", "SECRET-SERIAL"), ("A1",), ("partnerAdatok.tarifaList",)
+    )
+    client = Client({"SECRET-INVOICE": MvmRejectedError("refused"), "2": answer})
+    bills = invoices(("SECRET-INVOICE", 9, "FH1"), ("2", 1, "FH1"))
+    tariffs = finder(client)
+    await tariffs.async_find(METERS, bills)
+    report = tariffs.report()
+    assert report == {
+        "invoices_by_explanation_flag": {"none": 2},
+        "electricity_meters": 2,
+        "asked": 2,
+        "unreadable": 1,
+        "errors": ["refused"],
+        "answers": [
+            {
+                "meters": 2,
+                "matching_meters": 1,
+                "tariffs": ["A1"],
+                "fields": ["partnerAdatok.tarifaList"],
+            }
+        ],
+    }
+    assert "SECRET" not in str(report)
+
+
+async def test_report_tells_why_nothing_could_be_read() -> None:
+    tariffs = finder(Client({"1": MvmConnectionError("unreachable")}))
+    await tariffs.async_find(METERS, invoices(("1", 1, "FH1")))
+    assert tariffs.report()["errors"] == ["unreachable"]
 
 
 @pytest.mark.parametrize(

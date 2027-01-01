@@ -22,6 +22,7 @@ async def async_get_config_entry_diagnostics(
     invoices = data.invoices
     return {
         "errors": data.errors,
+        "tariffs": entry.runtime_data.tariff_report(),
         "meters": None
         if data.meters is None
         else [
