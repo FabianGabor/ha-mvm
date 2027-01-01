@@ -1,5 +1,6 @@
 """The tariffs from the explanations of the invoices."""
 
+import asyncio
 from datetime import date
 from typing import Any
 
@@ -19,6 +20,7 @@ from aiomvm import (
 )
 from homeassistant.helpers import entity_registry as er
 
+from custom_components.mvm import tariffs as tariffs_module
 from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.tariffs import Tariffs
 
@@ -84,6 +86,28 @@ class Client:
         return answer
 
 
+class Store:
+    """A store in memory."""
+
+    def __init__(self, data: dict[str, str] | None = None) -> None:
+        """Start with the given content."""
+        self.data = data
+        self.saved = 0
+
+    async def async_load(self) -> dict[str, str] | None:
+        """Return the content."""
+        return self.data
+
+    async def async_save(self, data: dict[str, str]) -> None:
+        """Keep a copy."""
+        self.data = dict(data)
+        self.saved += 1
+
+
+def finder(client: Client, store: Store | None = None) -> Tariffs:
+    return Tariffs(client, store or Store())
+
+
 def billing(serials: str, *tariffs: str) -> BillingData:
     return BillingData(tuple(serials.split()), tariffs)
 
@@ -104,7 +128,7 @@ async def test_newest_invoice_of_each_meter_once() -> None:
         ("gas", 30, "FH2"),
         ("mid", 5, "FH1"),
     )
-    tariffs = Tariffs(client)
+    tariffs = finder(client)
     expected = ({"E1": "A1", "E2": "H"}, None)
     assert await tariffs.async_find(METERS, bills) == expected
     assert await tariffs.async_find(METERS, bills) == expected
@@ -118,14 +142,14 @@ async def test_newest_invoice_of_each_meter_once() -> None:
 async def test_unclear_tariff_is_not_taken_from_an_older_invoice(newest) -> None:
     client = Client({"new": newest, "old": billing("E1 E2", "OLD")})
     bills = invoices(("new", 9, "FH1"), ("old", 1, "FH1"))
-    assert await Tariffs(client).async_find(METERS, bills) == ({}, None)
+    assert await finder(client).async_find(METERS, bills) == ({}, None)
     assert client.asked == ["new"]
 
 
 async def test_invoice_without_tariffs_says_nothing() -> None:
     client = Client({"new": billing("E1 E2"), "old": billing("E1 E2", "A1")})
     bills = invoices(("new", 9, "FH1"), ("old", None, "FH1"))
-    found, _ = await Tariffs(client).async_find(METERS, bills)
+    found, _ = await finder(client).async_find(METERS, bills)
     assert found == {"E1": "A1", "E2": "A1"}
 
 
@@ -133,7 +157,7 @@ async def test_invoice_without_tariffs_says_nothing() -> None:
 async def test_unreadable_invoice_is_not_asked_again(error) -> None:
     client = Client({"bad": error, "good": billing("E1", "A1")})
     bills = invoices(("bad", 9, "FH1"), ("good", 1, "FH1"))
-    tariffs = Tariffs(client)
+    tariffs = finder(client)
     await tariffs.async_find(METERS, bills)
     assert await tariffs.async_find(METERS, bills) == ({"E1": "A1"}, None)
     assert client.asked == ["bad", "good"]
@@ -150,7 +174,7 @@ async def test_unreadable_invoice_is_not_asked_again(error) -> None:
 async def test_passing_failure_is_asked_again(error, retry_after) -> None:
     client = Client({"new": error, "old": billing("E1", "A1")})
     bills = invoices(("new", 9, "FH1"), ("old", 1, "FH1"))
-    tariffs = Tariffs(client)
+    tariffs = finder(client)
     assert await tariffs.async_find(METERS, bills) == ({}, retry_after)
     assert client.asked == ["new"]
     client.answers["new"] = billing("E2", "H")
@@ -160,7 +184,7 @@ async def test_passing_failure_is_asked_again(error, retry_after) -> None:
 async def test_requests_per_update_are_limited() -> None:
     items = [(str(day), day, "FH1") for day in range(1, 11)]
     client = Client({number: billing("other", "A1") for number, _, _ in items})
-    tariffs = Tariffs(client)
+    tariffs = finder(client)
     await tariffs.async_find(METERS, invoices(*items))
     assert len(client.asked) == 6
     await tariffs.async_find(METERS, invoices(*items))
@@ -170,7 +194,7 @@ async def test_requests_per_update_are_limited() -> None:
 async def test_invoices_without_explanation_are_left_alone() -> None:
     client = Client({})
     bills = invoices(("1", 1, "FH1"), available=False)
-    assert await Tariffs(client).async_find(METERS, bills) == ({}, None)
+    assert await finder(client).async_find(METERS, bills) == ({}, None)
     assert client.asked == []
 
 
@@ -180,7 +204,7 @@ async def test_invoices_without_explanation_are_left_alone() -> None:
 )
 async def test_nothing_to_ask(meters, bills) -> None:
     client = Client({})
-    assert await Tariffs(client).async_find(meters, bills) == ({}, None)
+    assert await finder(client).async_find(meters, bills) == ({}, None)
     assert client.asked == []
 
 
@@ -222,3 +246,100 @@ async def test_rate_limit_of_tariffs_holds_for_updates(
     assert coordinator.last_update_success
     assert coordinator.retry_wait() > 60
     assert BILLING_URL.match(str(aioclient_mock.mock_calls[-1][1]))
+
+
+async def test_stored_tariffs_survive_failures_and_restarts() -> None:
+    store = Store({"E1": "A1"})
+    client = Client({"new": MvmConnectionError("x")})
+    bills = invoices(("new", 9, "FH1"))
+    assert await finder(client, store).async_find(METERS, bills) == ({"E1": "A1"}, None)
+    assert await finder(client, store).async_find(None, None) == ({"E1": "A1"}, None)
+    assert store.saved == 0
+
+
+async def test_known_tariff_of_a_newly_unclear_meter_is_dropped() -> None:
+    store = Store({"E1": "A1", "E2": "H"})
+    client = Client({"new": billing("E1", "A1", "B")})
+    found, _ = await finder(client, store).async_find(
+        METERS, invoices(("new", 9, "FH1"))
+    )
+    assert found == {"E2": "H"}
+    assert store.data == {"E2": "H"}
+
+
+async def test_slow_answers_are_given_up(monkeypatch) -> None:
+    class Slow(Client):
+        async def async_get_billing_data(self, number: str) -> BillingData:
+            if number == "slow":
+                await asyncio.sleep(10)
+            return await super().async_get_billing_data(number)
+
+    monkeypatch.setattr(tariffs_module, "_SECONDS_PER_UPDATE", 0.01)
+    client = Slow({"new": billing("E1", "A1")})
+    bills = invoices(("new", 9, "FH1"), ("slow", 1, "FH1"))
+    assert await finder(client).async_find(METERS, bills) == ({"E1": "A1"}, None)
+
+
+def entity(hass):
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{SUBJECT}_FH1_E100-1_reading"
+    )
+    return hass.states.get(entity_id)
+
+
+KNOWN = {
+    "json": {
+        "diktalasAdatok": {"meroGyariszamList": ["E100"]},
+        "partnerAdatok": {"tarifaList": ["A1"]},
+    }
+}
+
+
+def serve(mock, billing_answer) -> None:
+    answers(
+        mock,
+        meters={"json": meters_payload()},
+        invoices={"json": invoices_payload()},
+        billing=billing_answer,
+    )
+
+
+async def test_tariff_that_comes_later_renames_the_entity(
+    hass, hass_storage, aioclient_mock, config_entry, frozen
+) -> None:
+    serve(aioclient_mock, {"status": 500})
+    await setup(hass, config_entry)
+    assert entity(hass).attributes["friendly_name"] == "Otthon Consumption"
+    serve(aioclient_mock, KNOWN)
+    await config_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert entity(hass).attributes["friendly_name"] == "Otthon A1 consumption"
+    key = f"{DOMAIN}.{config_entry.entry_id}.tariffs"
+    assert hass_storage[key]["data"] == {"E100": "A1"}
+
+    # A restart that meets an MVM error keeps the name.
+    serve(aioclient_mock, {"status": 500})
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert entity(hass).attributes["friendly_name"] == "Otthon A1 consumption"
+
+    await hass.config_entries.async_remove(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert key not in hass_storage
+
+
+@pytest.mark.parametrize("reason", ["dictating", "sent"])
+async def test_no_reload_while_a_dictation_may_be_in_doubt(
+    hass, aioclient_mock, config_entry, frozen, reason
+) -> None:
+    serve(aioclient_mock, {"status": 500})
+    await setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+    if reason == "dictating":
+        coordinator.dictating = True
+    else:
+        coordinator.remember_sent(("FH1", [("E100-1", 1)]))
+    serve(aioclient_mock, KNOWN)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert config_entry.runtime_data is coordinator

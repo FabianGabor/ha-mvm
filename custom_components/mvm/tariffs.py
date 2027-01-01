@@ -1,5 +1,6 @@
 """Find which tariff each electricity meter is billed at."""
 
+import asyncio
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -11,16 +12,24 @@ from aiomvm import (
     MvmRejectedError,
     Utility,
 )
+from homeassistant.helpers.storage import Store
 
-from .const import LOGGER
+from .const import DOMAIN, LOGGER
 
 if TYPE_CHECKING:
     from aiomvm import BillingData, Invoice, Invoices, Meter, MvmClient
+    from homeassistant.core import HomeAssistant
 
 # Only electricity invoices name tariffs, each needs a request of its own.
 _REQUESTS_PER_UPDATE = 6
+_SECONDS_PER_UPDATE = 30
 # Longer texts are descriptions that would not fit into a name.
 _MAX_TARIFF_LENGTH = 40
+
+
+def tariff_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str]]:
+    """Return where the tariffs of an account are remembered."""
+    return Store(hass, 1, f"{DOMAIN}.{entry_id}.tariffs")
 
 
 def _serials(meters: tuple[Meter, ...]) -> set[str]:
@@ -48,12 +57,16 @@ class Tariffs:
     """
     The tariffs of the meters, read from the explanations of the invoices.
 
-    An invoice never changes, so each one is asked about only once.
+    An invoice never changes, so it is asked about once while loaded. What was
+    found is stored, so that the names are right from the start and a failure
+    takes nothing away.
     """
 
-    def __init__(self, client: MvmClient) -> None:
-        """Ask with the given client."""
+    def __init__(self, client: MvmClient, store: Store[dict[str, str]]) -> None:
+        """Ask with the given client, remember in the given store."""
         self._client = client
+        self._store = store
+        self._known: dict[str, str] | None = None
         self._billing: dict[str, BillingData | None] = {}
 
     async def async_find(
@@ -62,43 +75,61 @@ class Tariffs:
         """
         Return the tariffs by meter serial, and MVM's Retry-After if it sent one.
 
-        A meter whose newest invoice lists several tariffs gets none. A failure
-        only leaves tariffs unknown.
+        A meter whose newest invoice lists several tariffs gets none.
         """
-        found: dict[str, str] = {}
-        if meters is None or invoices is None:
-            return found, None
+        if self._known is None:
+            self._known = dict(await self._store.async_load() or {})
+        before = dict(self._known)
+        retry_after = None
+        if meters is not None and invoices is not None:
+            try:
+                # The account is locked meanwhile, so a slow MVM must not hold it.
+                async with asyncio.timeout(_SECONDS_PER_UPDATE):
+                    await self._async_read(meters, invoices, self._known)
+            except TimeoutError:
+                LOGGER.debug("The tariffs take too long to read")
+            except MvmRateLimitError as err:
+                retry_after = err.retry_after
+            except (MvmAuthError, MvmConnectionError) as err:
+                LOGGER.debug("The tariffs cannot be read now: %s", err)
+        if self._known != before:
+            await self._store.async_save(self._known)
+        return dict(self._known), retry_after
+
+    async def _async_read(
+        self,
+        meters: tuple[Meter, ...],
+        invoices: Invoices,
+        known: dict[str, str],
+    ) -> None:
         wanted = _serials(meters)
         places = {m.place.id for m in meters if m.place.utility is Utility.ELECTRICITY}
         billed: set[str] = set()
         requests = 0
         for invoice in _newest_first(invoices, places):
             if wanted <= billed:
-                break
+                return
             if invoice.number not in self._billing:
                 if requests == _REQUESTS_PER_UPDATE:
-                    break
+                    return
                 requests += 1
-                try:
-                    self._billing[
-                        invoice.number
-                    ] = await self._client.async_get_billing_data(invoice.number)
-                except MvmRateLimitError as err:
-                    return found, err.retry_after
-                except (MvmAuthError, MvmConnectionError) as err:
-                    LOGGER.debug("The tariffs cannot be read now: %s", err)
-                    break
-                except (MvmParseError, MvmRejectedError) as err:
-                    # Asking again about this invoice would not help.
-                    LOGGER.debug("An invoice has no readable tariffs: %s", err)
-                    self._billing[invoice.number] = None
-            if (billing := self._billing[invoice.number]) is None:
-                continue
-            if not billing.tariffs:
+                await self._async_ask(invoice.number)
+            billing = self._billing[invoice.number]
+            if billing is None or not billing.tariffs:
                 continue
             new = wanted.intersection(billing.meter_serials) - billed
             billed |= new
             tariff = billing.tariffs[0]
             if len(billing.tariffs) == 1 and len(tariff) <= _MAX_TARIFF_LENGTH:
-                found.update(dict.fromkeys(new, tariff))
-        return found, None
+                known.update(dict.fromkeys(new, tariff))
+            else:
+                for serial in new:
+                    known.pop(serial, None)
+
+    async def _async_ask(self, number: str) -> None:
+        try:
+            self._billing[number] = await self._client.async_get_billing_data(number)
+        except (MvmParseError, MvmRejectedError) as err:
+            # Asking again about this invoice would not help.
+            LOGGER.debug("An invoice has no readable tariffs: %s", err)
+            self._billing[number] = None
