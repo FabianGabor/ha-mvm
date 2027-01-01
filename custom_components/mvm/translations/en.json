@@ -142,6 +142,9 @@
     },
     "stale_data": {
       "message": "The last update failed. Dictation works again after a successful update."
+    },
+    "recently_sent": {
+      "message": "These values were just sent and may have been recorded. Check on MVM, or try again in 10 minutes."
     }
   },
   "services": {

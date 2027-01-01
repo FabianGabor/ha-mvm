@@ -265,7 +265,13 @@ async def test_vanished_place_is_unavailable(
 
 @pytest.mark.parametrize(
     ("dates", "expected"),
-    [((None,), "111"), ((None, "2026.01.20."), "unknown")],
+    [
+        ((None,), "111"),
+        ((None, "2026.01.20."), "unknown"),
+        # Different amounts due on one day: neither is the latest for sure.
+        (("2026.01.20.", "2026.01.20."), "unknown"),
+        (("2026.01.20.", "2026.02.20."), "222"),
+    ],
 )
 async def test_latest_invoice_needs_the_due_dates(
     hass, aioclient_mock, config_entry, frozen, dates, expected

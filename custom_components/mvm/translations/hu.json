@@ -142,6 +142,9 @@
     },
     "stale_data": {
       "message": "Az utolsó adatfrissítés nem sikerült. Diktálni csak sikeres frissítés után lehet."
+    },
+    "recently_sent": {
+      "message": "Ezeket az értékeket az imént elküldtük, és lehet, hogy rögzültek. Ellenőrizd az MVM-nél, vagy próbáld újra 10 perc múlva."
     }
   },
   "services": {
