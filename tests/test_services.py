@@ -2,11 +2,15 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import probatio as vol
 import pytest
+from aiomvm import MvmClient
 from aiomvm.const import TOKEN_URL
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -18,10 +22,11 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
+from custom_components.mvm import async_unload_entry, services
 from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.services import _echoed_value
 
-from .conftest import DICTATION_URL, SUBJECT, token_response
+from .conftest import DICTATION_URL, PROFILES_URL, SUBJECT, token_response
 from .test_init import setup
 
 VALIDATE = f"{DICTATION_URL}/meroallas-validacio"
@@ -261,7 +266,19 @@ async def test_finished_for_other_values_is_not_a_success(
     assert FINISH not in calls(mvm)
 
 
-@pytest.mark.parametrize("answer", [{"status": 500}, {"exc": TimeoutError}])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"status": 500},
+        {"status": 204},
+        {"exc": TimeoutError},
+        {"text": ""},
+        {"json": {}},
+        {"json": []},
+        {"json": {"valami": False}},
+        {"json": {"meroallasSztornozva": "false"}},
+    ],
+)
 async def test_unknown_outcome_is_told(hass, mvm, config_entry, frozen, answer) -> None:
     await setup(hass, config_entry)
     dictation(mvm)
@@ -279,6 +296,7 @@ async def test_unknown_outcome_is_told(hass, mvm, config_entry, frozen, answer) 
     with pytest.raises(HomeAssistantError) as error:
         await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
     assert error.value.translation_key == "unknown_outcome"
+    assert calls(mvm).count(FINISH) == 1
 
 
 async def test_dictations_of_a_place_do_not_overlap(
@@ -287,7 +305,169 @@ async def test_dictations_of_a_place_do_not_overlap(
     await setup(hass, config_entry)
     dictation(mvm)
     readings = {sensor(hass, "FH1_E100-1"): 12100}
-    await asyncio.gather(
-        report(hass, readings, confirm=True), report(hass, readings, confirm=True)
-    )
+    async with config_entry.runtime_data.client_lock:
+        first = asyncio.create_task(report(hass, readings, confirm=True))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        with pytest.raises(ServiceValidationError) as error:
+            await report(hass, readings, confirm=True)
+        assert error.value.translation_key == "dictation_running"
+    assert (await first)["recorded"]
+    assert calls(mvm) == [VALIDATE, START, FINISH]
+    # The refusal ends with the running dictation.
+    await report(hass, readings, confirm=True)
     assert calls(mvm) == [VALIDATE, START, FINISH] * 2
+
+
+async def test_no_update_between_the_steps_of_a_dictation(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    coordinator = config_entry.runtime_data
+    validate = MvmClient.async_validate_readings
+    updates: list[asyncio.Task] = []
+
+    async def validate_while_an_update_is_due(self: MvmClient, *args: Any):
+        result = await validate(self, *args)
+        updates.append(asyncio.create_task(coordinator.async_refresh()))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        return result
+
+    monkeypatch.setattr(
+        MvmClient, "async_validate_readings", validate_while_an_update_is_due
+    )
+    mvm.mock_calls.clear()
+    await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    await asyncio.gather(*updates)
+    urls = [str(call[1]) for call in mvm.mock_calls]
+    # The profile is loaded again only after the reading was finished.
+    assert urls.index(FINISH) < urls.index(PROFILES_URL)
+
+
+@pytest.mark.parametrize("change", ["meters_gone", "update_failed"])
+async def test_targets_are_resolved_again_after_waiting_for_an_update(
+    hass, mvm, config_entry, frozen, change
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    coordinator = config_entry.runtime_data
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    async with coordinator.client_lock:
+        task = asyncio.create_task(report(hass, readings, confirm=True))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        if change == "update_failed":
+            coordinator.last_update_success = False
+        else:
+            coordinator.data = replace(coordinator.data, meters=())
+    with pytest.raises(ServiceValidationError) as error:
+        await task
+    assert (
+        error.value.translation_key
+        == {
+            "meters_gone": "unknown_register",
+            "update_failed": "stale_data",
+        }[change]
+    )
+    assert calls(mvm) == []
+
+
+async def test_unload_waits_for_a_running_dictation(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    async with config_entry.runtime_data.client_lock:
+        unload = asyncio.create_task(
+            hass.config_entries.async_unload(config_entry.entry_id)
+        )
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert not unload.done()
+        assert config_entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS
+        with pytest.raises(ServiceValidationError):
+            await report(hass, readings, confirm=True)
+    assert await unload
+    assert calls(mvm) == []
+
+
+async def test_no_update_of_an_unloaded_entry_after_a_dictation(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    validate = MvmClient.async_validate_readings
+    unloads: list[asyncio.Task] = []
+
+    async def validate_while_unloading(self: MvmClient, *args: Any):
+        unloads.append(
+            asyncio.create_task(hass.config_entries.async_unload(config_entry.entry_id))
+        )
+        for _ in range(20):
+            await asyncio.sleep(0)
+        return await validate(self, *args)
+
+    monkeypatch.setattr(MvmClient, "async_validate_readings", validate_while_unloading)
+    mvm.mock_calls.clear()
+    await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert await unloads[0]
+    assert PROFILES_URL not in [str(call[1]) for call in mvm.mock_calls]
+
+
+@pytest.mark.parametrize("change", ["account", "register"])
+async def test_reassigned_target_after_waiting_is_refused(
+    hass, mvm, config_entry, frozen, monkeypatch, change
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    resolve = services._resolve
+    results: list[Any] = []
+
+    def reassigned(*args: Any):
+        coordinator, meter, readings = resolve(*args)
+        results.append(coordinator)
+        # The second resolution finds the entity under another account or register.
+        if len(results) > 1 and change == "account":
+            coordinator = object()
+        elif len(results) > 1:
+            other = replace(readings[0].register, meter_serial="E999")
+            readings = [replace(readings[0], register=other)]
+        return coordinator, meter, readings
+
+    monkeypatch.setattr(services, "_resolve", reassigned)
+    with pytest.raises(ServiceValidationError) as error:
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert error.value.translation_key == "unknown_register"
+    assert calls(mvm) == []
+
+
+async def test_follow_up_update_ignores_the_cooldown(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    await config_entry.runtime_data.async_request_refresh()
+    mvm.mock_calls.clear()
+    await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    urls = [str(call[1]) for call in mvm.mock_calls]
+    assert urls.index(FINISH) < urls.index(PROFILES_URL)
+
+
+@pytest.mark.parametrize("failure", [RuntimeError, asyncio.CancelledError])
+async def test_failed_unload_keeps_updating(
+    hass, mvm, config_entry, frozen, monkeypatch, failure
+) -> None:
+    await setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            hass.config_entries,
+            "async_unload_platforms",
+            AsyncMock(side_effect=failure),
+        )
+        with pytest.raises(failure):
+            await async_unload_entry(hass, config_entry)
+    assert not coordinator.unloading

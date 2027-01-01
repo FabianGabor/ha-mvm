@@ -63,6 +63,25 @@ async def test_rate_limit_delays_the_next_update(
     assert isinstance(coordinator.last_exception, UpdateFailed)
     assert coordinator.last_exception.retry_after == 120
 
+    # Any other update before that time sends no request either.
+    monkeypatch.undo()
+    mvm.mock_calls.clear()
+    frozen.tick(50)
+    await coordinator.async_refresh()
+    assert mvm.mock_calls == []
+    assert isinstance(coordinator.last_exception, UpdateFailed)
+    assert 70 <= coordinator.last_exception.retry_after <= 71
+
+    # In the last second the next try still lies in the future.
+    frozen.tick(69.5)
+    await coordinator.async_refresh()
+    assert mvm.mock_calls == []
+    assert coordinator.last_exception.retry_after >= 1
+
+    frozen.tick(1)
+    await coordinator.async_refresh()
+    assert coordinator.last_update_success
+
 
 def test_without_invoices_there_is_nothing_unknown() -> None:
     data = MvmData(meters=None, invoices=None, errors={})

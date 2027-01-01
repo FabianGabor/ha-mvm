@@ -85,7 +85,7 @@ data:
 response_variable: ellenorzes
 ```
 
-Ha minden rendben, küldd újra `confirm: true` értékkel. Ha az MVM az értéket szokatlannak tartja (kisebb az előzőnél vagy kiugróan nagy), a beküldéshez az `allow_unusual: true` is kell. Ha egy helyen több számláló van, egyszerre add meg mindet.
+Ha minden rendben, küldd újra `confirm: true` értékkel. Ha az MVM az értéket szokatlannak tartja (kisebb az előzőnél vagy kiugróan nagy), a beküldéshez az `allow_unusual: true` is kell. Ha egy helyen több számláló van, egyszerre add meg mindet. Egyszerre egy diktálás futhat, és sikertelen adatfrissítés után csak a következő sikeres frissítéstől lehet diktálni.
 
 ## Fejlesztés
 

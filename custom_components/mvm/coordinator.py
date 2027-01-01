@@ -1,7 +1,6 @@
 """Download the data of one account."""
 
 import asyncio
-from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -133,10 +132,30 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self.client = client
         self.account_device_id: str | None = None
         self._reported: dict[str, str] = {}
-        # One dictation of a place at a time.
-        self.dictation_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        # The client's selected profile is shared: one dictation at a time, and no
+        # update may change the profile between its steps.
+        self.client_lock = asyncio.Lock()
+        # Never queue a second write: after an unclear one it could record twice.
+        self.dictating = False
+        self.unloading = False
+        # MVM's Retry-After holds for every update, not only the scheduled one.
+        self._retry_at = 0.0
 
     async def _async_update_data(self) -> MvmData:
+        async with self.client_lock:
+            # A new client takes over, so the old one must not use the token.
+            if self.unloading:
+                return self.data
+            if (wait := self._retry_at - self.hass.loop.time()) > 0:
+                raise UpdateFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="rate_limited",
+                    # HA truncates the time, which would schedule it too early.
+                    retry_after=wait + 1,
+                )
+            return await self._async_download()
+
+    async def _async_download(self) -> MvmData:
         errors: dict[str, str] = {}
         try:
             # Without the profile MVM uses the account's default one.
@@ -152,6 +171,7 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 translation_domain=DOMAIN, translation_key="auth_failed"
             ) from err
         except MvmRateLimitError as err:
+            self._retry_at = self.hass.loop.time() + (err.retry_after or 0)
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="rate_limited",
