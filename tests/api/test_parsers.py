@@ -118,3 +118,32 @@ def test_dictation_without_prepared_data() -> None:
 def test_dictation_with_unknown_state() -> None:
     with pytest.raises(MvmParseError):
         parse_dictation({"diktalasAllapot": "?"})
+
+
+@pytest.mark.parametrize(
+    ("flag", "status", "settled"),
+    [
+        (None, None, None),
+        (None, "?", None),
+        (None, "NYITOTT", False),
+        (None, "KIEGYENLITETT", True),
+        (True, None, True),
+        (False, None, False),
+    ],
+)
+def test_settlement_may_be_unknown(
+    flag: bool | None, status: str | None, settled: bool | None
+) -> None:
+    payload = invoices_payload()
+    info = payload["aktualisSzamlaList"][0]["szamlaInfo"]
+    info["kiegyenlitett"], info["status"] = flag, status
+    assert parse_invoices(payload).invoices[0].settled is settled
+
+
+def test_current_place_wins_and_partner_may_be_unknown() -> None:
+    payload = invoices_payload()
+    group = payload["legutobbiSzamlaList"][0]
+    group["felhasznalasiHely"] = {**group["felhasznalasiHely"], "upId": None}
+    assert parse_invoices(payload).places[0].partner_id == "UP1"
+    del payload["aktualisSzamlaList"]
+    assert parse_invoices(payload).places[0].partner_id is None

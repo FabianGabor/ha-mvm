@@ -196,3 +196,21 @@ async def test_profile_is_optional(hass, mvm, config_entry, frozen) -> None:
     await setup(hass, config_entry)
     assert config_entry.state is ConfigEntryState.LOADED
     assert state(hass, "sensor", "amount_due") == "12345"
+
+
+async def test_unknown_payment_state(
+    hass, aioclient_mock, config_entry, frozen
+) -> None:
+    invoices = invoices_payload()
+    del invoices["aktualisOsszegOsszesen"]
+    info = invoices["aktualisSzamlaList"][0]["szamlaInfo"]
+    info["status"], info["kiegyenlitett"], info["hatarido"] = None, None, "2027.01.02."
+    answers(
+        aioclient_mock,
+        meters={"json": meters_payload()},
+        invoices={"json": invoices},
+    )
+    await setup(hass, config_entry)
+    assert state(hass, "sensor", "amount_due") == "unknown"
+    assert state(hass, "binary_sensor", "overdue") == "unknown"
+    assert state(hass, "sensor", "open_invoices") == "0"

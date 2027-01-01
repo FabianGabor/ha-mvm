@@ -45,7 +45,8 @@ jobs:
 
       # Whoever merges can still type another title, so check the result too.
       - name: A dev, a beta és a main ágra került commitok ellenőrzése
-        if: github.event_name == 'push'
+        # A push that creates the branch has no earlier commit to compare with.
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         env:
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}

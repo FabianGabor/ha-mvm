@@ -45,6 +45,7 @@ async def async_get_config_entry_diagnostics(
         else {
             "count": len(invoices.invoices),
             "open": len(data.open_invoices()),
+            "unknown_state": len(data.unknown_invoices()),
             "places": len(invoices.places),
             "balances": len(invoices.balances),
             "has_total": invoices.total_due is not None,

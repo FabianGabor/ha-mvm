@@ -21,7 +21,7 @@ ignore = [
 
 [lint.per-file-ignores]
 # Tests: asserts, private access, magic values, HTML strings, fixtures used for side effects.
-"tests/*" = ["S101", "SLF001", "PLR2004", "E501", "ARG001", "PLR0913", "PLR0917", "TC001", "TC002", "TC003", "ANN001", "ANN003", "FBT003", "ANN201", "ANN202", "D103", "PLR0917"]
+"tests/*" = ["S101", "SLF001", "PLR2004", "E501", "ARG001", "PLR0913", "PLR0917", "TC001", "TC002", "TC003", "ANN001", "ANN003", "FBT001", "FBT003", "ANN201", "ANN202", "D103", "PLR0917"]
 "scripts/*.py" = ["T201", "S603", "S607", "INP001"]  # CLI helpers run by workflows: prints, git subprocess, not a package
 
 [lint.flake8-pytest-style]

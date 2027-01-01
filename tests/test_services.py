@@ -172,3 +172,12 @@ async def test_outside_the_period(hass, mvm, config_entry, frozen) -> None:
     frozen.move_to("2027-02-01T12:00:00+01:00")
     with pytest.raises(ServiceValidationError):
         await report(hass, {sensor(hass, "FH1_E100-1"): 12100})
+
+
+async def test_refused_finish_is_not_repeated(hass, mvm, config_entry, frozen) -> None:
+    mvm.put(FINISH, status=401)
+    dictation(mvm)
+    await setup(hass, config_entry)
+    with pytest.raises(HomeAssistantError):
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert calls(mvm).count(FINISH) == 1

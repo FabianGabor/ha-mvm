@@ -54,8 +54,9 @@ class MvmClient:
 
     async def async_load_profile(self) -> None:
         """Select the profile that is active in the account."""
-        self._profile = None
-        data = await self._async_request("POST", _PROFILES, {"szegmens": "LAKOSSAGI"})
+        data = await self._async_request(
+            "POST", _PROFILES, {"szegmens": "LAKOSSAGI"}, with_profile=False
+        )
         self._profile = parse_active_profile(data)
 
     async def async_get_meters(self) -> tuple[Meter, ...]:
@@ -92,7 +93,11 @@ class MvmClient:
         readings: Sequence[ReadingInput],
         session_id: str,
     ) -> None:
-        """Record the readings of a started dictation."""
+        """
+        Record the readings of a started dictation.
+
+        The request is sent once; it is not repeated even if the token is refused.
+        """
         await self._async_request(
             "PUT",
             f"{_DICTATION}/befejezes",
@@ -102,17 +107,25 @@ class MvmClient:
                 "diktalasSessionId": session_id,
                 "jovahagyas": True,
             },
+            retry=False,
         )
 
     async def _async_request(
-        self, method: str, path: str, body: dict[str, Any] | None = None
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        *,
+        retry: bool = True,
+        with_profile: bool = True,
     ) -> Any:
+        profile = self._profile if with_profile else None
         token = await self._auth.async_access_token()
-        status, data = await self._async_send(method, path, body, token)
-        if status == HTTPStatus.UNAUTHORIZED:
+        status, data = await self._async_send(method, path, body, token, profile)
+        if status == HTTPStatus.UNAUTHORIZED and retry:
             # The server may have ended the session before the token expired.
-            token = await self._auth.async_access_token(force=True)
-            status, data = await self._async_send(method, path, body, token)
+            token = await self._auth.async_access_token(rejected=token)
+            status, data = await self._async_send(method, path, body, token, profile)
         if status in (401, 403):
             msg = "MVM refused the token"
             raise MvmAuthError(msg)
@@ -125,7 +138,12 @@ class MvmClient:
         return data
 
     async def _async_send(
-        self, method: str, path: str, body: dict[str, Any] | None, token: str
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        token: str,
+        profile: str | None,
     ) -> tuple[int, Any]:
         headers = {
             "Accept": "application/json, application/problem+json",
@@ -134,8 +152,8 @@ class MvmClient:
             "Application-Version": APPLICATION_VERSION,
             "Language-Code": "hu",
         }
-        if self._profile is not None:
-            headers["Application-User-Profile"] = self._profile
+        if profile is not None:
+            headers["Application-User-Profile"] = profile
         try:
             async with self._session.request(
                 method,
@@ -159,6 +177,9 @@ class MvmClient:
 
 
 def _dictation_body(place: Place, readings: Sequence[ReadingInput]) -> dict[str, Any]:
+    if place.partner_id is None:
+        msg = "The partner ID of the place is unknown"
+        raise MvmRejectedError(msg)
     return {
         "uzletiPartnerAzonosito": {"id": place.partner_id},
         "felhasznalasiHelyAzonosito": {"id": place.id},

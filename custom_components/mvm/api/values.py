@@ -10,10 +10,11 @@ from typing import Any
 
 from .errors import MvmParseError
 
-_DATE_RE = re.compile(r"(\d{4})\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})")
-_AMOUNT_RE = re.compile(r"-?\d+(?:,\d+)?")
-# Spaces, including no-break ones, and the dots MVM may use between thousands.
-_SEPARATORS_RE = re.compile(r"[\s.]")
+_DATE_RE = re.compile(r"\s*(\d{4})\s*[-.]\s*(\d{1,2})\s*[-.]\s*(\d{1,2})\.?\s*")
+# Thousands are grouped by spaces (also no-break ones) or dots, in threes.
+_AMOUNT_RE = re.compile(
+    r"\s*(-)?\s*(\d{1,3}(?:[\s.]\d{3})+|\d+)(?:,(\d+))?\s*(?:Ft|HUF)?\s*"
+)
 
 
 def read_object(value: object, what: str) -> dict[str, Any]:
@@ -73,7 +74,7 @@ def read_int(value: object) -> int | None:
 
 def read_date(value: object) -> date | None:
     """Return a date written as ``2027-01-15`` or ``2027.01.15.``."""
-    if not isinstance(value, str) or (match := _DATE_RE.search(value)) is None:
+    if not isinstance(value, str) or (match := _DATE_RE.fullmatch(value)) is None:
         return None
     year, month, day = (int(group) for group in match.groups())
     try:
@@ -86,16 +87,20 @@ def read_amount(value: object) -> int | None:
     """
     Return an amount of money in forints from a text like ``12 345 Ft``.
 
-    Fillérs are rounded; a text with more than one number is not an amount.
+    Fillérs are rounded; anything else than one well formed amount is ``None``.
     """
     if isinstance(value, bool):
         return None
-    if isinstance(value, int | float):
+    if isinstance(value, str):
+        match = _AMOUNT_RE.fullmatch(value.replace("\N{MINUS SIGN}", "-"))
+        if match is None:
+            return None
+        sign, whole, fraction = match.groups()
+        digits = re.sub(r"\D", "", whole)
+        value = float(f"{sign or ''}{digits}.{fraction or 0}")
+    if not isinstance(value, int | float):
+        return None
+    try:
         return round(value)
-    if not isinstance(value, str):
+    except ValueError, OverflowError:
         return None
-    text = _SEPARATORS_RE.sub("", value.replace("\N{MINUS SIGN}", "-"))
-    numbers = _AMOUNT_RE.findall(text)
-    if len(numbers) != 1:
-        return None
-    return round(float(numbers[0].replace(",", ".")))

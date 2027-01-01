@@ -52,8 +52,8 @@ def _amount_due(data: MvmData, place_id: str | None) -> int | None:
     if place_id is None and data.invoices.total_due is not None:
         return data.invoices.total_due
     amounts = [invoice.amount_due for invoice in data.open_invoices(place_id)]
-    # An unreadable amount would make the sum wrong.
-    if any(amount is None for amount in amounts):
+    # An unreadable amount or payment state would make the sum wrong.
+    if data.unknown_invoices(place_id) or any(amount is None for amount in amounts):
         return None
     return sum(amount for amount in amounts if amount is not None)
 

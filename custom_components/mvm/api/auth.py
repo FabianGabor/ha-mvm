@@ -151,28 +151,38 @@ class MvmAuth:
         self._refresh_token = refresh_token
         self._on_refresh_token = on_refresh_token
         self._tokens: Tokens | None = None
+        self._unsaved = False
         self._lock = asyncio.Lock()
 
     async def async_exchange(
         self, request: AuthorizationRequest, pasted: str
     ) -> Tokens:
         """Finish a login with the address that the browser was sent to."""
-        return await self._async_request_tokens(
-            {
-                "grant_type": "authorization_code",
-                "code": request.code_from(pasted),
-                "redirect_uri": REDIRECT_URI,
-                "code_verifier": request.verifier,
-            }
-        )
-
-    async def async_access_token(self, *, force: bool = False) -> str:
-        """Return a valid access token, refreshing it if needed."""
+        code = request.code_from(pasted)
         async with self._lock:
+            return await self._async_request_tokens(
+                {
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": REDIRECT_URI,
+                    "code_verifier": request.verifier,
+                }
+            )
+
+    async def async_access_token(self, *, rejected: str | None = None) -> str:
+        """
+        Return a valid access token, refreshing it if needed.
+
+        ``rejected`` is a token that the API refused; it is replaced unless
+        another request has done that already.
+        """
+        async with self._lock:
+            # Saving a replaced refresh token may have failed earlier.
+            self._save()
             tokens = self._tokens
             if (
-                not force
-                and tokens is not None
+                tokens is not None
+                and tokens.access_token != rejected
                 and time.monotonic() < tokens.expires_at
             ):
                 return tokens.access_token
@@ -210,12 +220,17 @@ class MvmAuth:
 
     def _store(self, body: Any) -> Tokens:
         try:
-            access_token = str(body["access_token"])
-            refresh_token = str(body["refresh_token"])
+            access_token = body["access_token"]
+            refresh_token = body["refresh_token"]
             lifetime = int(body["expires_in"])
-        except (KeyError, TypeError, ValueError) as err:
+        except (KeyError, TypeError, ValueError, OverflowError) as err:
             msg = "MVM's token response lacks a token"
             raise MvmParseError(msg) from err
+        if not all(
+            isinstance(token, str) and token for token in (access_token, refresh_token)
+        ):
+            msg = "MVM's token response holds an invalid token"
+            raise MvmParseError(msg)
         subject, username = _token_claims(access_token)
         self._tokens = Tokens(
             access_token=access_token,
@@ -226,6 +241,14 @@ class MvmAuth:
         )
         if refresh_token != self._refresh_token:
             self._refresh_token = refresh_token
-            if self._on_refresh_token is not None:
-                self._on_refresh_token(refresh_token)
+            self._unsaved = True
+            self._save()
         return self._tokens
+
+    def _save(self) -> None:
+        """Hand a new refresh token to the caller, until that succeeds."""
+        if not self._unsaved:
+            return
+        if self._on_refresh_token is not None and self._refresh_token is not None:
+            self._on_refresh_token(self._refresh_token)
+        self._unsaved = False

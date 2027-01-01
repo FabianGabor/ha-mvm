@@ -67,7 +67,17 @@ class MvmData:
         return [
             invoice
             for invoice in self.invoices.invoices
-            if not invoice.settled and place_id in (None, invoice.place_id)
+            if invoice.settled is False and place_id in (None, invoice.place_id)
+        ]
+
+    def unknown_invoices(self, place_id: str | None = None) -> list[Invoice]:
+        """Return the invoices that may or may not be paid."""
+        if self.invoices is None:
+            return []
+        return [
+            invoice
+            for invoice in self.invoices.invoices
+            if invoice.settled is None and place_id in (None, invoice.place_id)
         ]
 
 

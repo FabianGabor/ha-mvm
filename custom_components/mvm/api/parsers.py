@@ -43,7 +43,12 @@ _STATUSES = {
     "ELOKESZITETT": DictationStatus.PREPARED,
     "BEFEJEZETT": DictationStatus.FINISHED,
 }
-_SETTLED = "KIEGYENLITETT"
+_SETTLED = {
+    "KIEGYENLITETT": True,
+    "NYITOTT": False,
+    "FOLYAMATBAN": False,
+    "RESZBEN_KIEGYENLITETT": False,
+}
 
 
 def parse_active_profile(data: object) -> str | None:
@@ -130,24 +135,29 @@ def parse_invoices(data: object) -> Invoices:
     invoices: dict[str, Invoice] = {}
     places: dict[str, Place] = {}
     balances: dict[str, int] = {}
-    entries = read_list(current, "current invoices")
+
+    def add(entries: list[dict[str, Any]]) -> None:
+        for entry in entries:
+            place = _parse_legacy_place(entry.get("felhasznalasiHely"))
+            places.setdefault(place.id, place)
+            invoice = _parse_invoice(entry.get("szamlaInfo"), place.id)
+            invoices.setdefault(invoice.number, invoice)
+
+    # The current list comes first: its places and invoices are the fresher ones.
+    add(read_list(current, "current invoices"))
     for group in read_list(latest, "latest invoices"):
         place = _parse_legacy_place(group.get("felhasznalasiHely"))
-        places[place.id] = place
+        places.setdefault(place.id, place)
         balance = read_amount(group.get("folyoszamlaEgyenleg"))
         if balance is not None:
             balances[place.id] = balance
         # An invoice of a group may leave out the place that the group names.
-        entries += [
-            {"felhasznalasiHely": group.get("felhasznalasiHely"), **info}
-            for info in read_list(group.get("szamlaList"), "invoices of a place")
-        ]
-    for entry in entries:
-        place = _parse_legacy_place(entry.get("felhasznalasiHely"))
-        places.setdefault(place.id, place)
-        invoice = _parse_invoice(entry.get("szamlaInfo"), place.id)
-        # The current list comes first and is the fresher one.
-        invoices.setdefault(invoice.number, invoice)
+        add(
+            [
+                {"felhasznalasiHely": group.get("felhasznalasiHely"), **info}
+                for info in read_list(group.get("szamlaList"), "invoices of a place")
+            ]
+        )
 
     return Invoices(
         total_due=read_amount(response.get("aktualisOsszegOsszesen")),
@@ -161,7 +171,7 @@ def _parse_legacy_place(value: object) -> Place:
     place = read_object(value, "consumption place of an invoice")
     return Place(
         id=require_text(place.get("felhasznalasiHelyId"), "place ID"),
-        partner_id=read_text(place.get("upId")) or "",
+        partner_id=read_text(place.get("upId")),
         name=read_text(place.get("nev")),
         address=read_text(place.get("teljesCim")) or read_text(place.get("cim")),
         utility=_UTILITIES.get(str(place.get("szolgaltatasTipus"))),
@@ -177,10 +187,19 @@ def _parse_invoice(value: object, place_id: str) -> Invoice:
         amount=read_amount(info.get("szamlaOsszeg")),
         amount_due=read_amount(info.get("fizetendoOsszeg")),
         due_date=read_date(info.get("hatarido")),
-        settled=read_bool(info.get("kiegyenlitett")) is True or status == _SETTLED,
+        settled=_parse_settled(
+            flag=read_bool(info.get("kiegyenlitett")), status=status
+        ),
         status=status,
         billing_period=read_text(info.get("elszamolasiIdoszak")),
     )
+
+
+def _parse_settled(*, flag: bool | None, status: str | None) -> bool | None:
+    known = _SETTLED.get(status) if status else None
+    if flag or known:
+        return True
+    return False if flag is False or known is False else None
 
 
 def parse_dictation(

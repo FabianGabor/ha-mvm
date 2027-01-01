@@ -85,3 +85,16 @@ def test_other_readers() -> None:
 def test_wrong_shapes(call) -> None:
     with pytest.raises(MvmParseError):
         call()
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["1.2.3 Ft", "1 2 Ft", "12 34", "Ft", "1" * 400, float("inf"), float("nan")],
+)
+def test_malformed_amounts(value: object) -> None:
+    assert read_amount(value) is None
+
+
+@pytest.mark.parametrize("value", ["2027-01-150", "x 2027-01-15", "2027-01-15T10:00"])
+def test_malformed_dates(value: str) -> None:
+    assert read_date(value) is None

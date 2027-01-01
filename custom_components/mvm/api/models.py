@@ -35,7 +35,7 @@ class Place:
     """A consumption place (felhasználási hely)."""
 
     id: str
-    partner_id: str
+    partner_id: str | None
     name: str | None
     address: str | None
     utility: Utility | None
@@ -95,7 +95,7 @@ class Invoice:
     amount: int | None
     amount_due: int | None
     due_date: date | None
-    settled: bool
+    settled: bool | None
     status: str | None
     billing_period: str | None
 

@@ -169,3 +169,40 @@ async def test_unauthorized_is_retried_once(session, aioclient_mock) -> None:
         await client(session).async_get_meters()
     # token, request, new token, request
     assert len(aioclient_mock.mock_calls) == 4
+
+
+@pytest.mark.parametrize("token", [None, 5, ""])
+async def test_invalid_refresh_token_is_not_stored(
+    session, aioclient_mock, token
+) -> None:
+    aioclient_mock.post(TOKEN_URL, json={**token_response(), "refresh_token": token})
+    stored: list[str] = []
+    with pytest.raises(MvmParseError):
+        await MvmAuth(session, "refresh-0", stored.append).async_access_token()
+    assert stored == []
+
+
+async def test_failed_save_is_repeated(session, aioclient_mock) -> None:
+    aioclient_mock.post(TOKEN_URL, json=token_response())
+    stored: list[str] = []
+    failures = [OSError("disk full")]
+
+    def store(token: str) -> None:
+        if failures:
+            raise failures.pop()
+        stored.append(token)
+
+    auth = MvmAuth(session, "refresh-0", store)
+    with pytest.raises(OSError, match="disk full"):
+        await auth.async_access_token()
+    await auth.async_access_token()
+    assert stored == ["refresh-1"]
+    assert len(aioclient_mock.mock_calls) == 1
+
+
+async def test_refused_token_is_refreshed_once(session, aioclient_mock) -> None:
+    aioclient_mock.post(TOKEN_URL, json=token_response())
+    auth = MvmAuth(session, "refresh-0")
+    await auth.async_access_token()
+    await auth.async_access_token(rejected="an-older-token")
+    assert len(aioclient_mock.mock_calls) == 1
