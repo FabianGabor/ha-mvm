@@ -22,7 +22,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.mvm import tariffs as tariffs_module
 from custom_components.mvm.const import DOMAIN
-from custom_components.mvm.tariffs import Tariffs
+from custom_components.mvm.tariffs import Tariffs, shareable
 
 from .conftest import BILLING_URL, SUBJECT, invoices_payload, meters_payload
 from .test_init import answers, setup
@@ -390,3 +390,54 @@ async def test_no_reload_while_a_dictation_may_be_in_doubt(
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert config_entry.runtime_data is coordinator
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("A1", "A1"),
+        ("H tarifa", "H tarifa"),
+        ("x" * 21, "<other, 21 characters>"),
+        ("A1 31N123456", "<other, 12 characters>"),
+        ("A1 E1", "<other, 5 characters>"),
+    ],
+)
+def test_only_codes_are_shareable(text, shown) -> None:
+    assert shareable(text, {"E1"}) == shown
+
+
+async def test_report_hides_texts_and_caps_the_list() -> None:
+    address = "Example street 1, meter 31N123456"
+    answer = BillingData(("E1",), (address, "a", "b", "c", "d", "e"))
+    tariffs = finder(Client({"1": answer}))
+    await tariffs.async_find(METERS, invoices(("1", 1, "FH1")))
+    shown = tariffs.report()["answers"][0]["tariffs"]
+    assert shown == [f"<other, {len(address)} characters>", "a", "b", "c", "d"]
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [(MvmRateLimitError(90), "Too many requests"), (TimeoutError(), "timeout")],
+)
+async def test_report_tells_of_rate_limit_and_timeout(error, message) -> None:
+    client = Client({"1": error})
+    tariffs = finder(client)
+    await tariffs.async_find(METERS, invoices(("1", 1, "FH1")))
+    assert tariffs.report()["errors"] == [message]
+    client.answers["1"] = billing("E1", "A1")
+    await tariffs.async_find(METERS, invoices(("1", 1, "FH1")))
+    assert tariffs.report()["errors"] == []
+
+
+@pytest.mark.parametrize("error", [MvmAuthError("no"), MvmConnectionError("down")])
+async def test_unexplained_invoice_does_not_block_the_rest(error) -> None:
+    client = Client({"bad": error, "good": billing("E1", "A1")})
+    bills = invoices(("bad", 9, "FH1"), ("good", 1, "FH1"), available=False)
+    assert await finder(client).async_find(METERS, bills) == ({"E1": "A1"}, None)
+
+
+async def test_rate_limit_of_an_unexplained_invoice_still_stops() -> None:
+    client = Client({"1": MvmRateLimitError(90), "2": billing("E1", "A1")})
+    bills = invoices(("1", 9, "FH1"), ("2", 1, "FH1"), available=False)
+    assert await finder(client).async_find(METERS, bills) == ({}, 90)
+    assert client.asked == ["1"]

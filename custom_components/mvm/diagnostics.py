@@ -2,6 +2,8 @@
 
 from typing import TYPE_CHECKING, Any
 
+from .tariffs import shareable
+
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
@@ -36,7 +38,9 @@ async def async_get_config_entry_diagnostics(
                         "has_id": register.register_id is not None,
                         "dictatable": register.dictatable,
                         "has_reading": register.last_reading is not None,
-                        "tariff": data.tariffs.get(register.meter_serial),
+                        "tariff": None
+                        if (tariff := data.tariffs.get(register.meter_serial)) is None
+                        else shareable(tariff, {register.meter_serial}),
                     }
                     for register in meter.registers
                 ],

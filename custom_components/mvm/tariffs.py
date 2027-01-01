@@ -1,6 +1,7 @@
 """Find which tariff each electricity meter is billed at."""
 
 import asyncio
+import re
 from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -26,6 +27,25 @@ _REQUESTS_PER_UPDATE = 6
 _SECONDS_PER_UPDATE = 30
 # Longer texts are descriptions that would not fit into a name.
 _MAX_TARIFF_LENGTH = 40
+# What diagnostics show: short texts without long numbers, and not too many.
+_MAX_CODE_LENGTH = 20
+_NUMBER = re.compile(r"\d{4}")
+_MAX_REPORTED = 5
+
+
+def shareable(tariff: str, serials: set[str]) -> str:
+    """
+    Return the tariff for diagnostics only if it looks like a tariff's code.
+
+    The text is MVM's and could hold anything; diagnostics get posted publicly.
+    """
+    if (
+        len(tariff) <= _MAX_CODE_LENGTH
+        and not _NUMBER.search(tariff)
+        and not any(serial in tariff for serial in serials)
+    ):
+        return tariff
+    return f"<other, {len(tariff)} characters>"
 
 
 def tariff_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str]]:
@@ -92,7 +112,10 @@ class Tariffs:
                 {
                     "meters": len(b.meter_serials),
                     "matching_meters": len(self._wanted.intersection(b.meter_serials)),
-                    "tariffs": [t[:_MAX_TARIFF_LENGTH] for t in b.tariffs],
+                    "tariffs": [
+                        shareable(t, self._wanted | set(b.meter_serials))
+                        for t in b.tariffs[:_MAX_REPORTED]
+                    ],
                     "fields": list(b.fields),
                 }
                 for b in answers
@@ -110,6 +133,7 @@ class Tariffs:
         if self._known is None:
             self._known = dict(await self._store.async_load() or {})
         before = dict(self._known)
+        self._errors.clear()
         retry_after = None
         if meters is not None and invoices is not None:
             try:
@@ -118,8 +142,10 @@ class Tariffs:
                     await self._async_read(meters, invoices, self._known)
             except TimeoutError:
                 LOGGER.debug("The tariffs take too long to read")
+                self._errors.add("timeout")
             except MvmRateLimitError as err:
                 retry_after = err.retry_after
+                self._errors.add(str(err))
             except (MvmAuthError, MvmConnectionError) as err:
                 LOGGER.debug("The tariffs cannot be read now: %s", err)
                 self._errors.add(str(err))
@@ -149,7 +175,10 @@ class Tariffs:
                 if requests == _REQUESTS_PER_UPDATE:
                     return
                 requests += 1
-                await self._async_ask(invoice.number)
+                await self._async_ask(
+                    invoice.number,
+                    last_resort=invoice.explanation_available is False,
+                )
             billing = self._billing[invoice.number]
             if billing is None or not billing.tariffs:
                 continue
@@ -162,11 +191,17 @@ class Tariffs:
                 for serial in new:
                     known.pop(serial, None)
 
-    async def _async_ask(self, number: str) -> None:
+    async def _async_ask(self, number: str, *, last_resort: bool) -> None:
         try:
             self._billing[number] = await self._client.async_get_billing_data(number)
         except (MvmParseError, MvmRejectedError) as err:
             # Asking again about this invoice would not help.
             self._errors.add(str(err))
             LOGGER.debug("An invoice has no readable tariffs: %s", err)
+            self._billing[number] = None
+        except (MvmAuthError, MvmConnectionError) as err:
+            # An invoice that should have no explanation must not block the rest.
+            if not last_resort or isinstance(err, MvmRateLimitError):
+                raise
+            self._errors.add(str(err))
             self._billing[number] = None
