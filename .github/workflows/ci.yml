@@ -49,6 +49,20 @@ jobs:
       - name: Mypy
         run: uv run --locked mypy custom_components/mvm --strict --ignore-missing-imports
 
+      # The release of Home Assistant whose quality scale and validators apply.
+      - name: Home Assistant core ellenőrzőinek letöltése
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: home-assistant/core
+          ref: cd52891c1d391d0dcb625381e3a9462a06baab25 # 2026.12.4
+          path: .ha-core
+          sparse-checkout: |
+            script/hassfest
+            packages/hassfest
+
+      - name: Integration Quality Scale
+        run: uv run --locked python scripts/check_quality_scale.py .ha-core
+
   tests:
     name: Tests
     runs-on: ubuntu-latest
@@ -77,6 +91,10 @@ jobs:
           --cov=custom_components.mvm
           --cov-report=term-missing
           --cov-report=xml
+          --cov-report=json
+
+      - name: Modulonkénti lefedettség
+        run: python3 scripts/check_module_coverage.py coverage.json
 
   # Every merge into these branches is released: beta as a beta, main as a stable version.
   release:

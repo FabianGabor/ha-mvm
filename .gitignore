@@ -13,3 +13,5 @@ config/*
 *.apk
 *.apks
 *.har
+.ha-core/
+coverage.json

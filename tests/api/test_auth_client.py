@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+from dataclasses import replace
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import aiohttp
@@ -340,3 +341,21 @@ async def test_bad_token_field_is_not_kept_in_the_error(
         await MvmAuth(session, "refresh-0").async_access_token()
     assert error.value.__cause__ is None
     assert error.value.__context__ is None
+
+
+async def test_cancelled_reading_is_an_error(session, aioclient_mock) -> None:
+    aioclient_mock.post(TOKEN_URL, json=token_response())
+    aioclient_mock.put(FINISH_URL, json={"meroallasSztornozva": True})
+    meter = parse_meters(meters_payload())[0]
+    with pytest.raises(MvmRejectedError):
+        await client(session).async_finish_dictation(
+            meter.place, [ReadingInput(meter.registers[0], 1)], "S1"
+        )
+
+
+async def test_unknown_partner_is_refused(session, aioclient_mock) -> None:
+    meter = parse_meters(meters_payload())[0]
+    place = replace(meter.place, partner_id=None)
+    with pytest.raises(MvmRejectedError):
+        await client(session).async_start_dictation(place, [])
+    assert aioclient_mock.mock_calls == []

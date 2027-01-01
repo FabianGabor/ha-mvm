@@ -192,6 +192,7 @@ PLACE_SENSORS = (
     ),
     _date(
         "annual_reading_start",
+        entity_registry_enabled_default=False,
         value_fn=_period_date(_annual_period, end=False),
         exists_fn=lambda data, place: (
             place is not None and _annual_period(data, place) is not None
@@ -199,6 +200,7 @@ PLACE_SENSORS = (
     ),
     _date(
         "annual_reading_end",
+        entity_registry_enabled_default=False,
         value_fn=_period_date(_annual_period, end=True),
         exists_fn=lambda data, place: (
             place is not None and _annual_period(data, place) is not None

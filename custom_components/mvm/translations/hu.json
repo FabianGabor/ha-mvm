@@ -6,6 +6,9 @@
         "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, és válaszd a Console (Konzol) fület.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább. A konzolban megjelenik egy sor, benne `omniapp://login?...` címmel. Másold ki az egész sort.\n4. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új sort.",
         "data": {
           "redirect_url": "A kimásolt sor vagy cím"
+        },
+        "data_description": {
+          "redirect_url": "A Chrome konzolból kimásolt sor, benne az omniapp://login címmel."
         }
       },
       "reauth_confirm": {
@@ -13,6 +16,19 @@
         "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, és válaszd a Console (Konzol) fület.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább. A konzolban megjelenik egy sor, benne `omniapp://login?...` címmel. Másold ki az egész sort.\n4. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új sort.",
         "data": {
           "redirect_url": "A kimásolt sor vagy cím"
+        },
+        "data_description": {
+          "redirect_url": "A Chrome konzolból kimásolt sor, benne az omniapp://login címmel."
+        }
+      },
+      "reconfigure": {
+        "title": "Újbóli bejelentkezés",
+        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, és válaszd a Console (Konzol) fület.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább. A konzolban megjelenik egy sor, benne `omniapp://login?...` címmel. Másold ki az egész sort.\n4. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új sort.",
+        "data": {
+          "redirect_url": "A kimásolt sor vagy cím"
+        },
+        "data_description": {
+          "redirect_url": "A Chrome konzolból kimásolt sor, benne az omniapp://login címmel."
         }
       }
     },
@@ -25,7 +41,8 @@
     "abort": {
       "already_configured": "Ez a fiók már be van állítva.",
       "reauth_successful": "Sikeres újbóli bejelentkezés.",
-      "wrong_account": "Ugyanazzal a fiókkal jelentkezz be."
+      "wrong_account": "Ugyanazzal a fiókkal jelentkezz be.",
+      "reconfigure_successful": "Sikeres újbóli beállítás."
     }
   },
   "device": {

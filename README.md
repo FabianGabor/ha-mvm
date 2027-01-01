@@ -23,6 +23,55 @@ Béta kiadásokhoz kapcsold be a HACS-eszközön a „Pre-release” kapcsolót.
 - A diagnosztika nem tartalmaz nevet, címet, azonosítót, összeget vagy mérőállást.
 - Az adatok 6 óránként frissülnek.
 
+## Beállítási adatok
+
+A beállításhoz egyetlen mező van: a bejelentkezés után a Chrome konzoljából kimásolt sor, benne az `omniapp://login?...` címmel. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
+
+## Adatfrissítés
+
+Az integráció 6 óránként tölti le az adatokat, és a diktálás után azonnal frissít. Az MVM adatai havonta néhányszor változnak.
+
+## Támogatott szolgáltatások és eszközök
+
+Az MVM Next fiók lakossági felhasználási helyei, a villany- és a gázmérők. A fiók és minden felhasználási hely külön eszköz. Az éves leolvasási időszak érzékelői alapból ki vannak kapcsolva.
+
+## Mire jó
+
+- Értesítés a fizetési határidő előtt vagy lejárt tartozásnál.
+- Emlékeztető, amikor megnyílik a diktálási időszak, és diktálás Home Assistantból, akár saját mérőből olvasott értékkel.
+- A számlák és a mérőállások követése az előzményekben.
+
+```yaml
+alias: Lejárt MVM-tartozás
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.mvm_fiok_lejart_tartozas
+    to: "on"
+actions:
+  - action: notify.mobile_app_telefon
+    data:
+      message: Lejárt MVM-számlád van.
+```
+
+## Ismert korlátok
+
+- Az API nem hivatalos, az MVM bármikor megváltoztathatja.
+- Bejelentkezni csak asztali Chrome vagy Edge böngészővel lehet kényelmesen, a reCAPTCHA miatt.
+- Egy diktálás egy felhasználási hely számlálóira szólhat.
+- Az integráció nem fizet számlát és nem módosít más adatot az MVM-nél.
+
+## Hibaelhárítás
+
+- **„A kód lejárt”:** a kimásolt sort egy percen belül kell beilleszteni. Nyisd meg újra a linket.
+- **Nem elérhető érzékelők:** az MVM nem válaszol, vagy a felhasználási hely eltűnt a fiókból. A napló megmondja, melyik rész nem olvasható. Az eltűnt hely eszköze törölhető.
+- **„Nem tudni, hogy az MVM rögzítette-e”:** nézd meg az MVM oldalán, mielőtt újra diktálsz.
+- Hibajegyhez csatold a diagnosztikát (az integrációnál: Diagnosztika letöltése).
+
+## Eltávolítás
+
+1. Beállítások → Eszközök és szolgáltatások → MVM → ⋮ → Törlés.
+2. HACS → MVM → ⋮ → Eltávolítás, majd indítsd újra a Home Assistantot.
+
 ## Mérőállás diktálása
 
 Először küldd be `confirm` nélkül: ekkor az MVM csak ellenőrzi az értéket, semmit nem rögzít.

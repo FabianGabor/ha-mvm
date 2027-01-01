@@ -2,7 +2,8 @@
 Check that a pull request goes from and to the branches the release flow allows.
 
 ``beta`` takes pull requests only from ``dev``, ``main`` only from ``beta``, both
-from this repository; everything else goes into ``dev``. GitHub has no rule for
+from this repository. Everything else goes into ``dev``, or, as a stacked pull
+request, into another work branch of this repository. GitHub has no rule for
 the source branch, so the Conventional Commits workflow runs this.
 """
 
@@ -12,12 +13,15 @@ import argparse
 import sys
 
 PROMOTIONS = {"beta": "dev", "main": "beta"}
+WORK_BRANCHES = ("feat/", "fix/", "chore/")
 
 
 def is_allowed(base: str, head: str, *, same_repository: bool) -> bool:
     """Return whether the pull request may be merged."""
     if base == "dev":
         return True
+    if base.startswith(WORK_BRANCHES):
+        return same_repository and head.startswith(WORK_BRANCHES)
     return same_repository and PROMOTIONS.get(base) == head
 
 
