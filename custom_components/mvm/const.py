@@ -1,0 +1,15 @@
+"""Constants of the MVM integration."""
+
+from datetime import timedelta
+from logging import getLogger
+from typing import Final
+
+DOMAIN: Final = "mvm"
+LOGGER = getLogger(__package__)
+
+# The data changes a few times a month, and the API belongs to an app.
+UPDATE_INTERVAL: Final = timedelta(hours=6)
+
+CONF_REFRESH_TOKEN: Final = "refresh_token"  # noqa: S105 - the key, not a value
+CURRENCY: Final = "HUF"
+MANUFACTURER: Final = "MVM"

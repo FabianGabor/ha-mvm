@@ -1,0 +1,22 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "dictation_open": { "default": "mdi:calendar-edit" },
+      "overdue": { "default": "mdi:cash-check", "state": { "on": "mdi:cash-remove" } }
+    },
+    "calendar": { "calendar": { "default": "mdi:calendar-clock" } },
+    "sensor": {
+      "amount_due": { "default": "mdi:cash-clock" },
+      "next_due_date": { "default": "mdi:calendar-alert" },
+      "open_invoices": { "default": "mdi:invoice-text-clock" },
+      "account_balance": { "default": "mdi:scale-balance" },
+      "latest_invoice": { "default": "mdi:invoice-text" },
+      "dictation_start": { "default": "mdi:calendar-start" },
+      "dictation_end": { "default": "mdi:calendar-end" },
+      "annual_reading_start": { "default": "mdi:calendar-start" },
+      "annual_reading_end": { "default": "mdi:calendar-end" },
+      "reading": { "default": "mdi:counter" }
+    }
+  },
+  "services": { "report_reading": { "service": "mdi:counter" } }
+}

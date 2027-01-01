@@ -1,0 +1,194 @@
+"""Download the data of one account."""
+
+import asyncio
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
+from homeassistant.util import dt as dt_util
+
+from .api import (
+    Invoice,
+    Invoices,
+    Meter,
+    MvmAuthError,
+    MvmClient,
+    MvmConnectionError,
+    MvmError,
+    MvmParseError,
+    MvmRateLimitError,
+    MvmRejectedError,
+    Place,
+)
+from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from datetime import date
+
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+
+@dataclass(frozen=True, slots=True)
+class MvmData:
+    """
+    Everything downloaded for the account.
+
+    A part that cannot be read is ``None``, so that the other one stays usable.
+    """
+
+    meters: tuple[Meter, ...] | None
+    invoices: Invoices | None
+    errors: dict[str, str]
+
+    @property
+    def places(self) -> dict[str, Place]:
+        """Return every consumption place by its ID."""
+        places = {}
+        if self.invoices is not None:
+            places = {place.id: place for place in self.invoices.places}
+        # The meter list is the newer API, so its description wins.
+        places.update({meter.place.id: meter.place for meter in self.meters or ()})
+        return places
+
+    def meter(self, place_id: str) -> Meter | None:
+        """Return the meters of a place."""
+        return next(
+            (meter for meter in self.meters or () if meter.place.id == place_id), None
+        )
+
+    def open_invoices(self, place_id: str | None = None) -> list[Invoice]:
+        """Return the invoices still to be paid, of one place or of all."""
+        if self.invoices is None:
+            return []
+        return [
+            invoice
+            for invoice in self.invoices.invoices
+            if invoice.settled is False and place_id in (None, invoice.place_id)
+        ]
+
+    def unknown_invoices(self, place_id: str | None = None) -> list[Invoice]:
+        """Return the invoices that may or may not be paid."""
+        if self.invoices is None:
+            return []
+        return [
+            invoice
+            for invoice in self.invoices.invoices
+            if invoice.settled is None and place_id in (None, invoice.place_id)
+        ]
+
+
+def next_due_date(invoices: list[Invoice]) -> date | None:
+    """Return the earliest due date; unknown if any invoice lacks one."""
+    if any(i.due_date is None for i in invoices):
+        return None
+    return min((i.due_date for i in invoices if i.due_date), default=None)
+
+
+def is_overdue(invoices: list[Invoice]) -> bool | None:
+    """
+    Return whether any of the invoices is past its due date.
+
+    ``None`` if none of the known dates is past but one is unknown.
+    """
+    today = dt_util.now().date()
+    if any(i.due_date is not None and i.due_date < today for i in invoices):
+        return True
+    return None if any(i.due_date is None for i in invoices) else False
+
+
+def dictation_open(meter: Meter) -> bool:
+    """Return whether a reading can be dictated today."""
+    if not meter.dictation_enabled:
+        return False
+    period = meter.dictation_period
+    if period is None:
+        return True
+    today = dt_util.now().date()
+    return (period.start is None or period.start <= today) and (
+        period.end is None or today <= period.end
+    )
+
+
+class MvmCoordinator(DataUpdateCoordinator[MvmData]):
+    """Poll the data of one account."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: MvmClient
+    ) -> None:
+        """Poll with the given client."""
+        super().__init__(
+            hass,
+            LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=UPDATE_INTERVAL,
+        )
+        self.client = client
+        self.account_device_id: str | None = None
+        self._reported: dict[str, str] = {}
+        # One dictation of a place at a time.
+        self.dictation_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+    async def _async_update_data(self) -> MvmData:
+        errors: dict[str, str] = {}
+        try:
+            # Without the profile MVM uses the account's default one.
+            await self._async_part("profile", self.client.async_load_profile(), errors)
+            meters = await self._async_part(
+                "meters", self.client.async_get_meters(), errors
+            )
+            invoices = await self._async_part(
+                "invoices", self.client.async_get_invoices(), errors
+            )
+        except MvmAuthError as err:
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="auth_failed"
+            ) from err
+        except MvmRateLimitError as err:
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="rate_limited",
+                retry_after=err.retry_after,
+            ) from err
+        except MvmError as err:
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        if meters is None and invoices is None:
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": "; ".join(errors.values())},
+            )
+        self._log_changes(errors)
+        return MvmData(meters, invoices, errors)
+
+    @staticmethod
+    async def _async_part[T](
+        name: str, request: Awaitable[T], errors: dict[str, str]
+    ) -> T | None:
+        try:
+            return await request
+        except MvmRateLimitError:
+            raise
+        except (MvmConnectionError, MvmParseError, MvmRejectedError) as err:
+            errors[name] = str(err)
+            return None
+
+    def _log_changes(self, errors: dict[str, str]) -> None:
+        """Warn once when a part fails and say once when it recovers."""
+        for name, error in errors.items():
+            if name not in self._reported:
+                LOGGER.warning("The %s of MVM cannot be read: %s", name, error)
+        for name in self._reported.keys() - errors.keys():
+            LOGGER.info("The %s of MVM can be read again", name)
+        self._reported = errors

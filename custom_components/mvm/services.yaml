@@ -1,0 +1,15 @@
+report_reading:
+  fields:
+    readings:
+      required: true
+      example: '{"sensor.otthon_meroallas": 12345}'
+      selector:
+        object:
+    confirm:
+      default: false
+      selector:
+        boolean:
+    allow_unusual:
+      default: false
+      selector:
+        boolean:

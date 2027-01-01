@@ -1,0 +1,12 @@
+{
+  "domain": "mvm",
+  "name": "MVM",
+  "codeowners": ["@FabianGabor"],
+  "config_flow": true,
+  "documentation": "https://github.com/FabianGabor/ha-mvm",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/FabianGabor/ha-mvm/issues",
+  "requirements": [],
+  "version": "2027.1.0"
+}

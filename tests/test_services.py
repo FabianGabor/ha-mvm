@@ -1,0 +1,233 @@
+"""Dictating a reading."""
+
+from typing import Any
+
+import probatio as vol
+import pytest
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+)
+
+from custom_components.mvm.const import DOMAIN
+
+from .conftest import DICTATION_URL, SUBJECT
+from .test_init import setup
+
+VALIDATE = f"{DICTATION_URL}/meroallas-validacio"
+START = f"{DICTATION_URL}/inditas"
+FINISH = f"{DICTATION_URL}/befejezes"
+
+
+def prepared(*qualities: str, value: int = 12100) -> dict[str, Any]:
+    return {
+        "elokeszitettErtekek": [
+            {
+                "gyariSzam": "E100",
+                "szamlaloTipus": "MINDENNAPSZAKI",
+                "rogzitettErtek": str(value),
+                "rogzitettErtekMinosites": q,
+            }
+            for q in qualities
+        ]
+    }
+
+
+def dictation(
+    mock: AiohttpClientMocker,
+    *,
+    validated: tuple[str, ...] = ("OK",),
+    started: tuple[str, ...] = ("OK",),
+    status: str = "ELOKESZITETT",
+    session: str | None = "S1",
+    value: int = 12100,
+) -> None:
+    mock.post(VALIDATE, json=prepared(*validated, value=value))
+    mock.post(
+        START,
+        json={
+            "diktalasAllapot": status,
+            "elokeszitettAdatok": {
+                **prepared(*started, value=value),
+                "diktalasSessionId": session,
+                "varhatoSzamlaertek": "5 000 Ft",
+            },
+        },
+    )
+    mock.put(FINISH, json={"meroallasSztornozva": False})
+
+
+def sensor(hass: HomeAssistant, unique: str) -> str:
+    return er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{SUBJECT}_{unique}_reading"
+    )
+
+
+async def report(hass: HomeAssistant, readings: dict, **data: Any):
+    return await hass.services.async_call(
+        DOMAIN,
+        "report_reading",
+        {"readings": readings, **data},
+        blocking=True,
+        return_response=True,
+    )
+
+
+def calls(mock: AiohttpClientMocker) -> list[str]:
+    return [str(c[1]) for c in mock.mock_calls if "diktalas" in str(c[1])]
+
+
+async def test_check_records_nothing(hass, mvm, config_entry, frozen) -> None:
+    dictation(mvm, validated=("HATARERTEK_FELETTI",))
+    await setup(hass, config_entry)
+    result = await report(hass, {sensor(hass, "FH1_E100-1"): 12100})
+    assert result["recorded"] is False
+    assert result["values"][0]["quality"] == "above_limit"
+    assert calls(mvm) == [VALIDATE]
+
+
+async def test_confirmed(hass, mvm, config_entry, frozen) -> None:
+    dictation(mvm)
+    await setup(hass, config_entry)
+    result = await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert result["recorded"] is True
+    assert result["expected_invoice"] == "5 000 Ft"
+    assert calls(mvm) == [VALIDATE, START, FINISH]
+    body = next(c[2] for c in mvm.mock_calls if str(c[1]) == FINISH)
+    assert body["jovahagyas"] is True
+    assert body["diktalasSessionId"] == "S1"
+    assert body["felhasznalasiHelyAzonosito"] == {"id": "FH1"}
+    assert body["meroallasok"] == [
+        {
+            "gyariSzam": "E100",
+            "meroallas": 12100,
+            "szamlaloAzonosito": "1",
+            "szamlaloTipus": "MINDENNAPSZAKI",
+        }
+    ]
+
+
+async def test_already_finished(hass, mvm, config_entry, frozen) -> None:
+    dictation(mvm, status="BEFEJEZETT")
+    await setup(hass, config_entry)
+    await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert calls(mvm) == [VALIDATE, START]
+
+
+@pytest.mark.parametrize(
+    ("answers", "made"),
+    [
+        ({"validated": ("KEVESEBB_MINT_LEGUTOBBI",)}, [VALIDATE]),
+        ({"started": ("?",)}, [VALIDATE, START]),
+    ],
+)
+async def test_unusual_value_needs_permission(
+    hass, mvm, config_entry, frozen, answers, made
+) -> None:
+    dictation(mvm, value=1, **answers)
+    await setup(hass, config_entry)
+    readings = {sensor(hass, "FH1_E100-1"): 1}
+    with pytest.raises(ServiceValidationError):
+        await report(hass, readings, confirm=True)
+    assert calls(mvm) == made
+    result = await report(hass, readings, confirm=True, allow_unusual=True)
+    assert result["recorded"] is True
+    assert result["values"][0]["register_type"] == "MINDENNAPSZAKI"
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [{"validated": ()}, {"validated": ("OK", "OK")}, {"value": 999}],
+)
+async def test_answer_about_other_readings_is_refused(
+    hass, mvm, config_entry, frozen, answers
+) -> None:
+    dictation(mvm, **answers)
+    await setup(hass, config_entry)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    with pytest.raises(HomeAssistantError) as error:
+        await report(hass, readings, confirm=True, allow_unusual=True)
+    assert error.value.translation_key == "mismatched_answer"
+    assert calls(mvm) == [VALIDATE]
+
+
+@pytest.mark.parametrize("value", [12100.9, -0.5, True, "x", -1, 100_000_000])
+async def test_only_whole_readings(hass, mvm, config_entry, value) -> None:
+    await setup(hass, config_entry)
+    with pytest.raises(vol.Invalid):
+        await report(hass, {sensor(hass, "FH1_E100-1"): value})
+    assert calls(mvm) == []
+
+
+async def test_needs_control_of_the_sensor(
+    hass, mvm, config_entry, frozen, hass_read_only_user
+) -> None:
+    await setup(hass, config_entry)
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "report_reading",
+            {"readings": {sensor(hass, "FH1_E100-1"): 1}, "confirm": True},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    assert calls(mvm) == []
+
+
+async def test_no_session(hass, mvm, config_entry, frozen) -> None:
+    dictation(mvm, session=None)
+    await setup(hass, config_entry)
+    with pytest.raises(HomeAssistantError):
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert FINISH not in calls(mvm)
+
+
+async def test_mvm_refuses(hass, mvm, config_entry, frozen) -> None:
+    mvm.post(VALIDATE, status=400)
+    await setup(hass, config_entry)
+    with pytest.raises(HomeAssistantError, match="HTTP 400"):
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100})
+
+
+@pytest.mark.parametrize(
+    ("registers", "key"),
+    [
+        (["sensor.unknown"], "unknown_register"),
+        (["FH1_E100-1", "FH2_G200-1"], "different_places"),
+        (["FH2_G200-1"], "dictation_closed"),
+    ],
+)
+async def test_refused_before_sending(
+    hass, mvm, config_entry, frozen, registers, key
+) -> None:
+    await setup(hass, config_entry)
+    readings = {
+        name if name.startswith("sensor.") else sensor(hass, name): 5000
+        for name in registers
+    }
+    with pytest.raises(ServiceValidationError) as error:
+        await report(hass, readings)
+    assert error.value.translation_key == key
+    assert calls(mvm) == []
+
+
+async def test_outside_the_period(hass, mvm, config_entry, frozen) -> None:
+    await setup(hass, config_entry)
+    frozen.move_to("2027-02-01T12:00:00+01:00")
+    with pytest.raises(ServiceValidationError):
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100})
+
+
+async def test_refused_finish_is_not_repeated(hass, mvm, config_entry, frozen) -> None:
+    mvm.put(FINISH, status=401)
+    dictation(mvm)
+    await setup(hass, config_entry)
+    with pytest.raises(HomeAssistantError):
+        await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert calls(mvm).count(FINISH) == 1
