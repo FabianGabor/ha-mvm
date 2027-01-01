@@ -234,7 +234,17 @@ class MvmAuth:
         ):
             msg = "MVM's token response holds an invalid token"
             raise MvmParseError(msg)
-        subject, username = _token_claims(access_token)
+        replaced = refresh_token != self._refresh_token
+        if replaced:
+            # MVM may have invalidated the old one: keep the new one even if the
+            # rest of the answer turns out to be unusable.
+            self._refresh_token = refresh_token
+            self._unsaved = True
+        try:
+            subject, username = _token_claims(access_token)
+        except MvmParseError:
+            self._save()
+            raise
         self._tokens = Tokens(
             access_token=access_token,
             refresh_token=refresh_token,
@@ -242,10 +252,8 @@ class MvmAuth:
             subject=subject,
             username=username,
         )
-        if refresh_token != self._refresh_token:
-            self._refresh_token = refresh_token
-            self._unsaved = True
-            self._save()
+        # After the tokens are kept, so that a failed save doesn't cost a refresh.
+        self._save()
         return self._tokens
 
     def _save(self) -> None:

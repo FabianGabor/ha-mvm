@@ -216,3 +216,15 @@ def test_token_without_subject(subject: object) -> None:
     payload = base64.urlsafe_b64encode(json.dumps({"sub": subject}).encode())
     with pytest.raises(MvmParseError):
         _token_claims(f"x.{payload.decode().rstrip('=')}.y")
+
+
+async def test_new_refresh_token_survives_a_bad_access_token(
+    session, aioclient_mock
+) -> None:
+    aioclient_mock.post(
+        TOKEN_URL, json={**token_response(), "access_token": "not-a-jwt"}
+    )
+    stored: list[str] = []
+    with pytest.raises(MvmParseError):
+        await MvmAuth(session, "refresh-0", stored.append).async_access_token()
+    assert stored == ["refresh-1"]
