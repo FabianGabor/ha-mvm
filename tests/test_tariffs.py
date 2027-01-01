@@ -328,7 +328,7 @@ async def test_tariff_that_comes_later_renames_the_entity(
     assert key not in hass_storage
 
 
-@pytest.mark.parametrize("reason", ["dictating", "sent"])
+@pytest.mark.parametrize("reason", ["dictating", "sent", "rate_limited"])
 async def test_no_reload_while_a_dictation_may_be_in_doubt(
     hass, aioclient_mock, config_entry, frozen, reason
 ) -> None:
@@ -337,6 +337,10 @@ async def test_no_reload_while_a_dictation_may_be_in_doubt(
     coordinator = config_entry.runtime_data
     if reason == "dictating":
         coordinator.dictating = True
+    elif reason == "rate_limited":
+        coordinator.rate_limited(3600)
+        # The update that finds the tariffs must still run.
+        coordinator.retry_wait = iter([0.0, 3600.0]).__next__
     else:
         coordinator.remember_sent(("FH1", [("E100-1", 1)]))
     serve(aioclient_mock, KNOWN)
