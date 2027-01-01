@@ -27,7 +27,7 @@ Béta kiadásokhoz kapcsold be a HACS-eszközön a „Pre-release” kapcsolót.
 
 ## Beállítási adatok
 
-A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome vagy Edge böngészőben, F12 → Network fül (Preserve log bepipálva), az `authenticate` vagy `auth` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
+A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome vagy Edge böngészőben, F12 → Network fül (Preserve log bepipálva; a bejelentkezési linket ne kattintva, hanem a címét ebbe a lapba másolva nyisd meg), az `authenticate` vagy `auth` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
 
 ## Adatfrissítés
 
@@ -64,7 +64,7 @@ actions:
 
 ## Hibaelhárítás
 
-- **„A kód lejárt”:** a kimásolt sort egy percen belül kell beilleszteni. Nyisd meg újra a linket.
+- **„A kód lejárt”:** a kimásolt címet egy percen belül kell beilleszteni. Nyisd meg újra a linket.
 - **Nem elérhető érzékelők:** az MVM nem válaszol, vagy a felhasználási hely eltűnt a fiókból. A napló megmondja, melyik rész nem olvasható. Az eltűnt hely eszköze törölhető.
 - **„Nem tudni, hogy az MVM rögzítette-e”:** nézd meg az MVM oldalán, mielőtt újra diktálsz.
 - Hibajegyhez csatold a diagnosztikát (az integrációnál: Diagnosztika letöltése).

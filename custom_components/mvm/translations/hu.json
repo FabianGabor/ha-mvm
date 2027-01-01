@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Bejelentkezés az MVM Next fiókba",
-        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, válaszd a Network (Hálózat) fület, és pipáld be a Preserve log (Napló megőrzése) jelölőt.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább, a konzol pedig hibát írhat az `omniapp` címről. Ez rendben van. A Network listában kattints az `authenticate` vagy `auth` kezdetű, 302-es állapotú kérésre.\n4. A Headers (Fejlécek) fülön, a Response Headers (Válaszfejlécek) között másold ki a `Location` értékét. Így kezdődik: `omniapp://login?`\n5. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új értéket.",
+        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, válaszd a Network (Hálózat) fület, és pipáld be a Preserve log (Napló megőrzése) jelölőt.\n2. A linkre ne kattints (új lapot nyitna): jobb gombbal másold ki ennek a címét: [MVM bejelentkezés]({url}), illeszd be annak a lapnak a címsorába, ahol a Network nyitva van, majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább, a konzol pedig hibát írhat az `omniapp` címről. Ez rendben van. A Network listában kattints az `authenticate` vagy `auth` kezdetű, 302-es állapotú kérésre.\n4. A Headers (Fejlécek) fülön, a Response Headers (Válaszfejlécek) között másold ki a `Location` értékét. Így kezdődik: `omniapp://login?`\n5. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új értéket.",
         "data": {
           "redirect_url": "A Location fejléc értéke"
         },
@@ -13,7 +13,7 @@
       },
       "reauth_confirm": {
         "title": "Jelentkezz be újra",
-        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, válaszd a Network (Hálózat) fület, és pipáld be a Preserve log (Napló megőrzése) jelölőt.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább, a konzol pedig hibát írhat az `omniapp` címről. Ez rendben van. A Network listában kattints az `authenticate` vagy `auth` kezdetű, 302-es állapotú kérésre.\n4. A Headers (Fejlécek) fülön, a Response Headers (Válaszfejlécek) között másold ki a `Location` értékét. Így kezdődik: `omniapp://login?`\n5. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új értéket.",
+        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, válaszd a Network (Hálózat) fület, és pipáld be a Preserve log (Napló megőrzése) jelölőt.\n2. A linkre ne kattints (új lapot nyitna): jobb gombbal másold ki ennek a címét: [MVM bejelentkezés]({url}), illeszd be annak a lapnak a címsorába, ahol a Network nyitva van, majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább, a konzol pedig hibát írhat az `omniapp` címről. Ez rendben van. A Network listában kattints az `authenticate` vagy `auth` kezdetű, 302-es állapotú kérésre.\n4. A Headers (Fejlécek) fülön, a Response Headers (Válaszfejlécek) között másold ki a `Location` értékét. Így kezdődik: `omniapp://login?`\n5. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új értéket.",
         "data": {
           "redirect_url": "A Location fejléc értéke"
         },
@@ -23,7 +23,7 @@
       },
       "reconfigure": {
         "title": "Újbóli bejelentkezés",
-        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, válaszd a Network (Hálózat) fület, és pipáld be a Preserve log (Napló megőrzése) jelölőt.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább, a konzol pedig hibát írhat az `omniapp` címről. Ez rendben van. A Network listában kattints az `authenticate` vagy `auth` kezdetű, 302-es állapotú kérésre.\n4. A Headers (Fejlécek) fülön, a Response Headers (Válaszfejlécek) között másold ki a `Location` értékét. Így kezdődik: `omniapp://login?`\n5. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új értéket.",
+        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, válaszd a Network (Hálózat) fület, és pipáld be a Preserve log (Napló megőrzése) jelölőt.\n2. A linkre ne kattints (új lapot nyitna): jobb gombbal másold ki ennek a címét: [MVM bejelentkezés]({url}), illeszd be annak a lapnak a címsorába, ahol a Network nyitva van, majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább, a konzol pedig hibát írhat az `omniapp` címről. Ez rendben van. A Network listában kattints az `authenticate` vagy `auth` kezdetű, 302-es állapotú kérésre.\n4. A Headers (Fejlécek) fülön, a Response Headers (Válaszfejlécek) között másold ki a `Location` értékét. Így kezdődik: `omniapp://login?`\n5. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új értéket.",
         "data": {
           "redirect_url": "A Location fejléc értéke"
         },
@@ -34,7 +34,7 @@
     },
     "error": {
       "invalid_url": "Ebben nincs a mostani bejelentkezéshez tartozó omniapp://login cím.",
-      "code_expired": "A kód lejárt vagy már fel volt használva. Nyisd meg újra a linket, és másold ki az új sort.",
+      "code_expired": "A kód lejárt vagy már fel volt használva. Nyisd meg újra a linket, és másold ki az új értéket.",
       "cannot_connect": "Nem sikerült elérni az MVM szerverét.",
       "unknown": "Váratlan hiba történt, a részletek a naplóban vannak."
     },
