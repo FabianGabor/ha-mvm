@@ -24,8 +24,10 @@ def too_low(report: dict) -> list[str]:
         name = Path(path).name
         percent = data["summary"]["percent_covered"]
         required = REQUIRED.get(name, MINIMUM)
-        if name not in IGNORED and percent < required:
-            found.append(f"{path}: {percent:.1f} % is below {required:.0f} %")
+        # "Above 95 %" for a module, all of it for the config flow.
+        met = percent >= required if name in REQUIRED else percent > required
+        if name not in IGNORED and not met:
+            found.append(f"{path}: {percent:.1f} % is not enough")
     return found
 
 

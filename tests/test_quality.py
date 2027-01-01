@@ -143,8 +143,8 @@ def test_module_coverage() -> None:
             }
         }
 
-    assert script.too_low(report_of(client=95.0, config_flow=100.0, data=0.0)) == []
-    assert len(script.too_low(report_of(client=94.9, config_flow=99.9))) == 2
+    assert script.too_low(report_of(client=95.1, config_flow=100.0, data=0.0)) == []
+    assert len(script.too_low(report_of(client=95.0, config_flow=99.9))) == 2
 
 
 def test_quality_scale_statuses() -> None:
