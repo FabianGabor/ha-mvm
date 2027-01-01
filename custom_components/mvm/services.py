@@ -11,7 +11,6 @@ from aiomvm import (
     DictationResult,
     DictationStatus,
     Meter,
-    MvmClient,
     MvmError,
     MvmRateLimitError,
     MvmUnknownOutcomeError,
@@ -232,15 +231,11 @@ async def _async_report_alone(
             if coordinator.retry_wait() > 0:
                 msg = "rate_limited"
                 raise _invalid(msg)
-            if call.data[ATTR_CONFIRM] and coordinator.maybe_recorded(target):
-                msg = "cancelled_dictation"
+            if call.data[ATTR_CONFIRM] and coordinator.recently_sent(target):
+                msg = "recently_sent"
                 raise _invalid(msg)
             response = await _async_dictate(
-                coordinator.client,
-                meter,
-                readings,
-                call.data,
-                on_cancel=partial(coordinator.write_cancelled, target),
+                coordinator, meter, readings, call.data, target
             )
     except MvmUnknownOutcomeError as err:
         await coordinator.async_refresh()
@@ -249,7 +244,8 @@ async def _async_report_alone(
         ) from err
     except MvmError as err:
         if isinstance(err, MvmRateLimitError):
-            coordinator.rate_limited(err.retry_after)
+            # Without a header the smallest wait applies.
+            coordinator.rate_limited(err.retry_after or 0)
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="dictation_failed",
@@ -266,7 +262,7 @@ async def _async_report_alone(
 
 
 async def _async_to_end[T](
-    write: Coroutine[Any, Any, T], on_cancel: Callable[[], None]
+    write: Coroutine[Any, Any, T], on_cancel: Callable[[BaseException | None], None]
 ) -> T:
     """
     Let a request that may record a reading end even if the caller is cancelled.
@@ -281,20 +277,34 @@ async def _async_to_end[T](
         while not task.done():
             with suppress(asyncio.CancelledError):
                 await asyncio.wait([task])
-        if not task.cancelled():
-            task.exception()  # Retrieved: the caller cannot be told anyway.
-        on_cancel()
+        on_cancel(None if task.cancelled() else task.exception())
         raise
     return task.result()
 
 
+async def _async_finish(
+    coordinator: MvmCoordinator, target: Target, write: Coroutine[Any, Any, None]
+) -> None:
+    """Record the values; only a clear refusal allows sending them again soon."""
+    coordinator.remember_sent(target)
+    try:
+        await _async_to_end(write, partial(coordinator.write_cancelled, target))
+    except MvmUnknownOutcomeError:
+        raise
+    except MvmError:
+        coordinator.forget_sent(target)
+        raise
+
+
 async def _async_dictate(
-    client: MvmClient,
+    coordinator: MvmCoordinator,
     meter: Meter,
     readings: list[ReadingInput],
     options: Mapping[str, Any],
-    on_cancel: Callable[[], None],
+    target: Target,
 ) -> dict[str, Any]:
+    client = coordinator.client
+    on_cancel = partial(coordinator.write_cancelled, target)
     checked = await client.async_validate_readings(meter.place, readings)
     _check_echo(checked, readings)
     if not options[ATTR_CONFIRM]:
@@ -306,6 +316,7 @@ async def _async_dictate(
         client.async_start_dictation(meter.place, readings), on_cancel
     )
     if result.status is DictationStatus.FINISHED:
+        coordinator.remember_sent(target)
         # Already recorded: don't report success for something else.
         _check_echo(result, readings, "unverified_record")
     else:
@@ -317,9 +328,10 @@ async def _async_dictate(
         if not options[ATTR_ALLOW_UNUSUAL] and _unusual(result, readings):
             msg = "unusual_value"
             raise _invalid(msg)
-        await _async_to_end(
+        await _async_finish(
+            coordinator,
+            target,
             client.async_finish_dictation(meter.place, readings, result.session_id),
-            on_cancel,
         )
     return _response(result, recorded=True)
 

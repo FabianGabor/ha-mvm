@@ -143,8 +143,8 @@
     "stale_data": {
       "message": "The last update failed. Dictation works again after a successful update."
     },
-    "cancelled_dictation": {
-      "message": "A cancelled dictation has just sent these values. Check on MVM whether they were recorded, or try again in 10 minutes."
+    "recently_sent": {
+      "message": "These values were just sent and may have been recorded. Check on MVM, or try again in 10 minutes."
     }
   },
   "services": {

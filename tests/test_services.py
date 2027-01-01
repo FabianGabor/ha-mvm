@@ -309,14 +309,18 @@ async def test_dictations_of_a_place_do_not_overlap(
         first = asyncio.create_task(report(hass, readings, confirm=True))
         for _ in range(20):
             await asyncio.sleep(0)
-        # Without the guard this call would wait for the lock forever.
-        async with asyncio.timeout(5):
-            with pytest.raises(ServiceValidationError) as error:
-                await report(hass, readings, confirm=True)
+        second = asyncio.create_task(report(hass, readings, confirm=True))
+        await spin()
+        # Without the guard it would wait for the lock; the frozen clock would
+        # keep a timeout from ever ending that.
+        assert second.done()
+        with pytest.raises(ServiceValidationError) as error:
+            await second
         assert error.value.translation_key == "dictation_running"
     assert (await first)["recorded"]
     assert calls(mvm) == [VALIDATE, START, FINISH]
     # The refusal ends with the running dictation.
+    frozen.tick(601)
     await report(hass, readings, confirm=True)
     assert calls(mvm) == [VALIDATE, START, FINISH] * 2
 
@@ -524,7 +528,7 @@ async def test_cancelled_write_ends_and_is_not_repeated(
     mvm.mock_calls.clear()
     with pytest.raises(ServiceValidationError) as error:
         await report(hass, readings, confirm=True)
-    assert error.value.translation_key == "cancelled_dictation"
+    assert error.value.translation_key == "recently_sent"
     assert calls(mvm) == []
     # Checking only records nothing, and other values may be sent.
     assert not (await report(hass, readings))["recorded"]
@@ -617,3 +621,102 @@ async def test_register_order_does_not_matter(
         await report(hass, readings)
     # Past the comparison: MVM's mock answers about one register only.
     assert error.value.translation_key == "mismatched_answer"
+
+
+async def test_cancelled_follow_up_does_not_send_again(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    refreshing = asyncio.Event()
+
+    async def waiting() -> None:
+        refreshing.set()
+        await asyncio.Event().wait()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(config_entry.runtime_data, "async_refresh", waiting)
+        task = asyncio.create_task(report(hass, readings, confirm=True))
+        await refreshing.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    with pytest.raises(ServiceValidationError) as error:
+        await report(hass, readings, confirm=True)
+    assert error.value.translation_key == "recently_sent"
+    assert calls(mvm).count(FINISH) == 1
+
+
+@pytest.mark.parametrize(
+    ("answer", "sent"),
+    [({"status": 500}, 1), ({"status": 400}, 2), ({"json": {}}, 1)],
+)
+async def test_only_a_clear_refusal_allows_the_values_again(
+    hass, mvm, config_entry, frozen, answer, sent
+) -> None:
+    await setup(hass, config_entry)
+    mvm.put(FINISH, **answer)
+    dictation(mvm)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    for _ in range(2):
+        with pytest.raises(HomeAssistantError):
+            await report(hass, readings, confirm=True)
+    assert calls(mvm).count(FINISH) == sent
+
+
+async def test_sent_values_are_blocked_in_any_combination(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+    coordinator.remember_sent(("FH1", [("a", 1)]))
+    coordinator.remember_sent(("FH2", [("b", 2)]))
+    assert coordinator.recently_sent(("FH1", [("a", 1), ("c", 3)]))
+    assert coordinator.recently_sent(("FH2", [("b", 2)]))
+    assert not coordinator.recently_sent(("FH1", [("a", 2)]))
+    assert not coordinator.recently_sent(("FH2", [("a", 1)]))
+    coordinator.forget_sent(("FH1", [("a", 1)]))
+    assert not coordinator.recently_sent(("FH1", [("a", 1)]))
+    frozen.tick(601)
+    assert not coordinator.recently_sent(("FH2", [("b", 2)]))
+
+
+@pytest.mark.parametrize("header", [{}, {"Retry-After": "3600"}])
+async def test_rate_limit_of_a_cancelled_write_is_kept(
+    hass, mvm, config_entry, frozen, monkeypatch, header
+) -> None:
+    await setup(hass, config_entry)
+    mvm.put(FINISH, status=429, headers=header)
+    dictation(mvm)
+    original = MvmClient.async_finish_dictation
+    sending, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(self: MvmClient, *args: Any):
+        sending.set()
+        await release.wait()
+        return await original(self, *args)
+
+    monkeypatch.setattr(MvmClient, "async_finish_dictation", slow)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    task = asyncio.create_task(report(hass, readings, confirm=True))
+    await sending.wait()
+    task.cancel()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    coordinator = config_entry.runtime_data
+    assert coordinator.retry_wait() >= 59
+    # MVM refused the values, so they may be sent again.
+    assert not coordinator.recently_sent(("FH1", [("MINDENNAPSZAKI", 12100)]))
+    assert not coordinator._sent
+
+
+async def test_a_shorter_wait_does_not_replace_a_longer_one(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+    coordinator.rate_limited(600)
+    coordinator.rate_limited(60)
+    assert coordinator.retry_wait() == pytest.approx(600, abs=1)

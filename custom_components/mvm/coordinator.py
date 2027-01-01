@@ -15,6 +15,7 @@ from aiomvm import (
     MvmParseError,
     MvmRateLimitError,
     MvmRejectedError,
+    MvmUnknownOutcomeError,
     Place,
 )
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -85,8 +86,8 @@ class MvmData:
 
 # MVM may ask for no wait at all, which would repeat the request at once.
 _MIN_RETRY_SECONDS = 60
-# How long the values of a cancelled dictation are not sent again.
-_CANCELLED_BLOCK_SECONDS = 600
+# How long values that may have been recorded are not sent again.
+_SENT_BLOCK_SECONDS = 600
 
 type Target = tuple[str, list[tuple[str, int]]]
 
@@ -148,7 +149,8 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self.unloading = False
         # MVM's Retry-After holds for every update, not only the scheduled one.
         self._retry_at = 0.0
-        self._cancelled: tuple[Target, float] | None = None
+        # (place, register, value) to the time until which it is not sent again.
+        self._sent: dict[tuple[str, str, int], float] = {}
 
     def retry_wait(self) -> float:
         """Return how long MVM still wants no requests."""
@@ -162,24 +164,47 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self._retry_at = max(self._retry_at, self.hass.loop.time() + delay)
         return delay
 
-    def write_cancelled(self, target: Target) -> None:
-        """Handle a dictation whose caller is gone and cannot learn the outcome."""
-        LOGGER.warning(
-            "A dictation was cancelled while it was being sent; "
-            "check on MVM whether the reading was recorded"
+    def remember_sent(self, target: Target) -> None:
+        """Note values that MVM may record, so that they are not sent twice."""
+        until = self.hass.loop.time() + _SENT_BLOCK_SECONDS
+        place, values = target
+        self._sent.update(
+            {(place, register, value): until for register, value in values}
         )
-        self._cancelled = (target, self.hass.loop.time() + _CANCELLED_BLOCK_SECONDS)
+
+    def forget_sent(self, target: Target) -> None:
+        """Allow values again that MVM surely did not record."""
+        place, values = target
+        for register, value in values:
+            self._sent.pop((place, register, value), None)
+
+    def recently_sent(self, target: Target) -> bool:
+        """Return whether any of these values may just have been recorded."""
+        now = self.hass.loop.time()
+        place, values = target
+        return any(
+            now < self._sent.get((place, register, value), now)
+            for register, value in values
+        )
+
+    def write_cancelled(self, target: Target, error: BaseException | None) -> None:
+        """Handle a dictation whose caller is gone and cannot learn the outcome."""
+        if isinstance(error, MvmRateLimitError):
+            self.rate_limited(error.retry_after or _MIN_RETRY_SECONDS)
+        if isinstance(error, MvmError) and not isinstance(
+            error, MvmUnknownOutcomeError
+        ):
+            self.forget_sent(target)
+        else:
+            self.remember_sent(target)
+            LOGGER.warning(
+                "A dictation was cancelled while it was being sent; "
+                "check on MVM whether the reading was recorded"
+            )
         if self.config_entry is not None:
             self.config_entry.async_create_task(
                 self.hass, self.async_refresh(), "mvm refresh after a cancellation"
             )
-
-    def maybe_recorded(self, target: Target) -> bool:
-        """Return whether a cancelled dictation has just sent these values."""
-        if self._cancelled is None:
-            return False
-        sent, until = self._cancelled
-        return sent == target and self.hass.loop.time() < until
 
     async def _async_update_data(self) -> MvmData:
         async with self.client_lock:
