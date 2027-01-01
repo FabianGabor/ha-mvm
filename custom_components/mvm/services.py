@@ -189,9 +189,10 @@ async def _async_check_permission(call: ServiceCall) -> None:
 async def _async_report_reading(call: ServiceCall) -> ServiceResponse:
     await _async_check_permission(call)
     coordinator, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
-    async with coordinator.dictation_locks[meter.place.id]:
-        _check(meter, readings)
-        try:
+    try:
+        # The refresh afterwards needs the lock too, so it stays outside.
+        async with coordinator.client_lock:
+            _check(meter, readings)
             response = await _async_dictate(
                 coordinator.client,
                 meter,
@@ -199,17 +200,17 @@ async def _async_report_reading(call: ServiceCall) -> ServiceResponse:
                 confirm=call.data[ATTR_CONFIRM],
                 allow_unusual=call.data[ATTR_ALLOW_UNUSUAL],
             )
-        except MvmUnknownOutcomeError as err:
-            await coordinator.async_request_refresh()
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="unknown_outcome"
-            ) from err
-        except MvmError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="dictation_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+    except MvmUnknownOutcomeError as err:
+        await coordinator.async_request_refresh()
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="unknown_outcome"
+        ) from err
+    except MvmError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="dictation_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
     if response["recorded"]:
         await coordinator.async_request_refresh()
     return response

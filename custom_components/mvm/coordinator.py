@@ -1,7 +1,6 @@
 """Download the data of one account."""
 
 import asyncio
-from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -133,10 +132,15 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self.client = client
         self.account_device_id: str | None = None
         self._reported: dict[str, str] = {}
-        # One dictation of a place at a time.
-        self.dictation_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        # The client's selected profile is shared: one dictation at a time, and no
+        # update may change the profile between its steps.
+        self.client_lock = asyncio.Lock()
 
     async def _async_update_data(self) -> MvmData:
+        async with self.client_lock:
+            return await self._async_download()
+
+    async def _async_download(self) -> MvmData:
         errors: dict[str, str] = {}
         try:
             # Without the profile MVM uses the account's default one.

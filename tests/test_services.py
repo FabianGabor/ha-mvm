@@ -6,6 +6,7 @@ from typing import Any
 
 import probatio as vol
 import pytest
+from aiomvm import MvmClient
 from aiomvm.const import TOKEN_URL
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import (
@@ -21,7 +22,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.services import _echoed_value
 
-from .conftest import DICTATION_URL, SUBJECT, token_response
+from .conftest import DICTATION_URL, PROFILES_URL, SUBJECT, token_response
 from .test_init import setup
 
 VALIDATE = f"{DICTATION_URL}/meroallas-validacio"
@@ -291,3 +292,30 @@ async def test_dictations_of_a_place_do_not_overlap(
         report(hass, readings, confirm=True), report(hass, readings, confirm=True)
     )
     assert calls(mvm) == [VALIDATE, START, FINISH] * 2
+
+
+async def test_no_update_between_the_steps_of_a_dictation(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    coordinator = config_entry.runtime_data
+    validate = MvmClient.async_validate_readings
+    updates: list[asyncio.Task] = []
+
+    async def validate_while_an_update_is_due(self: MvmClient, *args: Any):
+        result = await validate(self, *args)
+        updates.append(asyncio.create_task(coordinator.async_refresh()))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        return result
+
+    monkeypatch.setattr(
+        MvmClient, "async_validate_readings", validate_while_an_update_is_due
+    )
+    mvm.mock_calls.clear()
+    await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    await asyncio.gather(*updates)
+    urls = [str(call[1]) for call in mvm.mock_calls]
+    # The profile is loaded again only after the reading was finished.
+    assert urls.index(FINISH) < urls.index(PROFILES_URL)
