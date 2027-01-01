@@ -1,6 +1,7 @@
 {
   "domain": "mvm",
   "name": "MVM",
+  "categories": ["energy.meters_monitoring", "finance"],
   "codeowners": ["@FabianGabor"],
   "config_flow": true,
   "documentation": "https://github.com/FabianGabor/ha-mvm",
