@@ -86,8 +86,7 @@ def _parse_meter(item: dict[str, Any]) -> Meter:
         annual_reading_period=_parse_period(item.get("evesLeolvasasiIdoszak")),
         dictation_enabled=read_bool(
             read_object(button, "dictation button").get("enabled")
-        )
-        is True,
+        ),
     )
 
 
@@ -155,7 +154,11 @@ def parse_invoices(data: object) -> Invoices:
         # An invoice of a group may leave out the place that the group names.
         add(
             [
-                {"felhasznalasiHely": group.get("felhasznalasiHely"), **info}
+                {
+                    **info,
+                    "felhasznalasiHely": info.get("felhasznalasiHely")
+                    or group.get("felhasznalasiHely"),
+                }
                 for info in read_list(group.get("szamlaList"), "invoices of a place")
             ]
         )
@@ -198,9 +201,10 @@ def _parse_invoice(value: object, place_id: str) -> Invoice:
 
 def _parse_settled(*, flag: bool | None, status: str | None) -> bool | None:
     known = _SETTLED.get(status) if status else None
-    if flag or known:
-        return True
-    return False if flag is False or known is False else None
+    # The two fields disagree: the payment state is unknown.
+    if flag is not None and known is not None and flag != known:
+        return None
+    return flag if flag is not None else known
 
 
 def parse_dictation(

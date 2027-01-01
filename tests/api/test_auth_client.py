@@ -21,11 +21,22 @@ from custom_components.mvm.api import (
     MvmRateLimitError,
     MvmRedirectError,
     MvmRejectedError,
+    ReadingInput,
 )
 from custom_components.mvm.api import auth as auth_module
 from custom_components.mvm.api.auth import _token_claims
 from custom_components.mvm.api.const import AUTHORIZATION_URL, TOKEN_URL
-from tests.conftest import METERS_URL, SUBJECT, meters_payload, token_response
+from custom_components.mvm.api.parsers import parse_meters
+from tests.conftest import (
+    DICTATION_URL,
+    INVOICES_URL,
+    METERS_URL,
+    SUBJECT,
+    meters_payload,
+    token_response,
+)
+
+FINISH_URL = f"{DICTATION_URL}/befejezes"
 
 
 @pytest.fixture
@@ -255,3 +266,77 @@ async def test_token_answer_that_is_not_an_object(
     with pytest.raises(MvmParseError):
         await MvmAuth(session, "refresh-0", stored.append).async_access_token()
     assert stored == []
+
+
+async def test_rate_limited_finish_is_not_an_unknown_outcome(
+    session, aioclient_mock
+) -> None:
+    mvm = client(session)
+    aioclient_mock.post(TOKEN_URL, json=token_response())
+    aioclient_mock.put(FINISH_URL, status=429)
+    meter = parse_meters(meters_payload())[0]
+    with pytest.raises(MvmRateLimitError):
+        await mvm.async_finish_dictation(
+            meter.place, [ReadingInput(meter.registers[0], 1)], "S1"
+        )
+
+
+async def test_failed_refresh_before_finishing_sends_nothing(
+    session, aioclient_mock
+) -> None:
+    mvm = client(session)
+    aioclient_mock.post(TOKEN_URL, status=500)
+    meter = parse_meters(meters_payload())[0]
+    with pytest.raises(MvmConnectionError):
+        await mvm.async_finish_dictation(
+            meter.place, [ReadingInput(meter.registers[0], 1)], "S1"
+        )
+    assert [call[0] for call in aioclient_mock.mock_calls] == ["POST"]
+
+
+@pytest.mark.parametrize("url", [TOKEN_URL, INVOICES_URL])
+async def test_unreadable_answers_are_not_kept_in_the_error(
+    session, aioclient_mock, url
+) -> None:
+    mvm = client(session)
+    if url == TOKEN_URL:
+        aioclient_mock.post(TOKEN_URL, text="<secret>")
+    else:
+        aioclient_mock.post(TOKEN_URL, json=token_response())
+        aioclient_mock.get(INVOICES_URL, text="<secret>")
+    with pytest.raises(MvmParseError) as error:
+        await mvm.async_get_invoices()
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
+
+
+async def test_finishing_asks_for_the_token_once(
+    session, aioclient_mock, monkeypatch
+) -> None:
+    mvm = client(session)
+    meter = parse_meters(meters_payload())[0]
+    aioclient_mock.put(FINISH_URL, json={})
+    asked: list[str] = []
+
+    async def token(*, rejected: str | None = None) -> str:
+        if asked:
+            raise MvmConnectionError
+        asked.append("token")
+        return "token"
+
+    monkeypatch.setattr(mvm._auth, "async_access_token", token)
+    await mvm.async_finish_dictation(
+        meter.place, [ReadingInput(meter.registers[0], 1)], "S1"
+    )
+    assert aioclient_mock.mock_calls[-1][0] == "PUT"
+
+
+@pytest.mark.parametrize("lifetime", ["<secret>", None])
+async def test_bad_token_field_is_not_kept_in_the_error(
+    session, aioclient_mock, lifetime
+) -> None:
+    aioclient_mock.post(TOKEN_URL, json={**token_response(), "expires_in": lifetime})
+    with pytest.raises(MvmParseError) as error:
+        await MvmAuth(session, "refresh-0").async_access_token()
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None

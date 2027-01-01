@@ -112,9 +112,15 @@ def _token_claims(token: str) -> tuple[str, str | None]:
         )
         subject = claims["sub"]
         username = claims.get("email") or claims.get("preferred_username")
-    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as err:
+    except AttributeError, IndexError, KeyError, TypeError, ValueError:
+        subject = username = None
+        unreadable = True
+    else:
+        unreadable = False
+    # Outside the handler, so that no error carries the claims.
+    if unreadable:
         msg = "The access token cannot be read"
-        raise MvmParseError(msg) from err
+        raise MvmParseError(msg)
     if not isinstance(subject, str) or not subject.strip():
         msg = "The access token has no subject"
         raise MvmParseError(msg)
@@ -140,9 +146,12 @@ def _parse_tokens(body: Any) -> Tokens:
         access_token = body["access_token"]
         refresh_token = body["refresh_token"]
         lifetime = int(body["expires_in"])
-    except (KeyError, TypeError, ValueError, OverflowError) as err:
+    except KeyError, TypeError, ValueError, OverflowError:
+        access_token = refresh_token = lifetime = None
+    # Outside the handler: the error would quote what MVM sent.
+    if lifetime is None:
         msg = "MVM's token response lacks a token"
-        raise MvmParseError(msg) from err
+        raise MvmParseError(msg)
     if not all(
         isinstance(token, str) and token for token in (access_token, refresh_token)
     ):
@@ -226,6 +235,7 @@ class MvmAuth:
                 TOKEN_URL,
                 data={"client_id": CLIENT_ID, **data},
                 allow_redirects=False,
+                raise_for_status=False,
                 timeout=_TIMEOUT,
             ) as response:
                 check_status(response)
@@ -239,10 +249,14 @@ class MvmAuth:
         except (aiohttp.ClientError, TimeoutError) as err:
             msg = "MVM cannot be reached"
             raise MvmConnectionError(msg) from err
-        except ValueError as err:
-            msg = "MVM's token response is not JSON"
-            raise MvmParseError(msg) from err
-        return self._store(body)
+        except ValueError:
+            pass
+        else:
+            return self._store(body)
+        # Raised outside the handler: the JSON error would stay attached as the
+        # context, with the response and its tokens.
+        msg = "MVM's token response is not JSON"
+        raise MvmParseError(msg)
 
     def _store(self, body: Any) -> Tokens:
         # MVM may have invalidated the old refresh token: keep the new one even if
