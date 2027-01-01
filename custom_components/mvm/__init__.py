@@ -84,7 +84,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool
     # A new client must not refresh the token while the old one still works.
     coordinator = entry.runtime_data
     coordinator.unloading = True
-    async with coordinator.client_lock:
-        unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    coordinator.unloading = unloaded
+    unloaded = False
+    try:
+        async with coordinator.client_lock:
+            unloaded = await hass.config_entries.async_unload_platforms(
+                entry, PLATFORMS
+            )
+    finally:
+        coordinator.unloading = unloaded
     return unloaded

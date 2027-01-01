@@ -206,7 +206,11 @@ async def _async_report_alone(
         # The refresh afterwards needs the lock too, so it stays outside.
         async with coordinator.client_lock:
             # An update or a reload may have finished while waiting for the lock.
-            _, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
+            current, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
+            # A renamed entity can belong to another account by now.
+            if current is not coordinator:
+                msg = "unknown_register"
+                raise _invalid(msg, entity=", ".join(call.data[ATTR_READINGS]))
             # A failed update may have left another profile selected.
             if not coordinator.last_update_success:
                 msg = "stale_data"
@@ -220,7 +224,7 @@ async def _async_report_alone(
                 allow_unusual=call.data[ATTR_ALLOW_UNUSUAL],
             )
     except MvmUnknownOutcomeError as err:
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="unknown_outcome"
         ) from err
@@ -231,7 +235,7 @@ async def _async_report_alone(
             translation_placeholders={"error": str(err)},
         ) from err
     if response["recorded"]:
-        await coordinator.async_request_refresh()
+        await coordinator.async_refresh()
     return response
 
 
