@@ -1,0 +1,277 @@
+"""Download the data of one account."""
+
+import asyncio
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from aiomvm import (
+    Invoice,
+    Invoices,
+    Meter,
+    MvmAuthError,
+    MvmClient,
+    MvmConnectionError,
+    MvmError,
+    MvmParseError,
+    MvmRateLimitError,
+    MvmRejectedError,
+    Place,
+)
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+    from datetime import date
+
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+
+@dataclass(frozen=True, slots=True)
+class MvmData:
+    """
+    Everything downloaded for the account.
+
+    A part that cannot be read is ``None``, so that the other one stays usable.
+    """
+
+    meters: tuple[Meter, ...] | None
+    invoices: Invoices | None
+    errors: dict[str, str]
+
+    @property
+    def places(self) -> dict[str, Place]:
+        """Return every consumption place by its ID."""
+        places = {}
+        if self.invoices is not None:
+            places = {place.id: place for place in self.invoices.places}
+        # The meter list is the newer API, so its description wins.
+        places.update({meter.place.id: meter.place for meter in self.meters or ()})
+        return places
+
+    def meter(self, place_id: str) -> Meter | None:
+        """Return the meters of a place."""
+        return next(
+            (meter for meter in self.meters or () if meter.place.id == place_id), None
+        )
+
+    def open_invoices(self, place_id: str | None = None) -> list[Invoice]:
+        """Return the invoices still to be paid, of one place or of all."""
+        if self.invoices is None:
+            return []
+        return [
+            invoice
+            for invoice in self.invoices.invoices
+            if invoice.settled is False and place_id in (None, invoice.place_id)
+        ]
+
+    def unknown_invoices(self, place_id: str | None = None) -> list[Invoice]:
+        """Return the invoices that may or may not be paid."""
+        if self.invoices is None:
+            return []
+        return [
+            invoice
+            for invoice in self.invoices.invoices
+            if invoice.settled is None and place_id in (None, invoice.place_id)
+        ]
+
+
+# MVM may ask for no wait at all, which would repeat the request at once.
+_MIN_RETRY_SECONDS = 60
+# How long values that may have been recorded are not sent again.
+_SENT_BLOCK_SECONDS = 600
+
+type Target = tuple[str, list[tuple[str, int]]]
+
+
+def next_due_date(invoices: list[Invoice]) -> date | None:
+    """Return the earliest due date; unknown if any invoice lacks one."""
+    if any(i.due_date is None for i in invoices):
+        return None
+    return min((i.due_date for i in invoices if i.due_date), default=None)
+
+
+def is_overdue(invoices: list[Invoice]) -> bool | None:
+    """
+    Return whether any of the invoices is past its due date.
+
+    ``None`` if none of the known dates is past but one is unknown.
+    """
+    today = dt_util.now().date()
+    if any(i.due_date is not None and i.due_date < today for i in invoices):
+        return True
+    return None if any(i.due_date is None for i in invoices) else False
+
+
+def dictation_open(meter: Meter) -> bool | None:
+    """Return whether a reading can be dictated today, ``None`` if unknown."""
+    if not meter.dictation_enabled:
+        return meter.dictation_enabled
+    period = meter.dictation_period
+    if period is None:
+        return True
+    today = dt_util.now().date()
+    return (period.start is None or period.start <= today) and (
+        period.end is None or today <= period.end
+    )
+
+
+class MvmCoordinator(DataUpdateCoordinator[MvmData]):
+    """Poll the data of one account."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: MvmClient
+    ) -> None:
+        """Poll with the given client."""
+        super().__init__(
+            hass,
+            LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=UPDATE_INTERVAL,
+        )
+        self.client = client
+        self.account_device_id: str | None = None
+        self._reported: dict[str, str] = {}
+        # The client's selected profile is shared: one dictation at a time, and no
+        # update may change the profile between its steps.
+        self.client_lock = asyncio.Lock()
+        # Never queue a second write: after an unclear one it could record twice.
+        self.dictating = False
+        self.unloading = False
+        # MVM's Retry-After holds for every update, not only the scheduled one.
+        self._retry_at = 0.0
+        # (place, register, value) to the time until which it is not sent again.
+        self._sent: dict[tuple[str, str, int], float] = {}
+
+    def retry_wait(self) -> float:
+        """Return how long MVM still wants no requests."""
+        return max(self._retry_at - self.hass.loop.time(), 0)
+
+    def rate_limited(self, retry_after: float | None) -> float | None:
+        """Remember the Retry-After of MVM and return the delay to keep."""
+        if retry_after is None:
+            return None
+        delay = max(retry_after, _MIN_RETRY_SECONDS)
+        self._retry_at = max(self._retry_at, self.hass.loop.time() + delay)
+        return delay
+
+    def remember_sent(self, target: Target) -> None:
+        """Note values that MVM may record, so that they are not sent twice."""
+        until = self.hass.loop.time() + _SENT_BLOCK_SECONDS
+        place, values = target
+        self._sent.update(
+            {(place, register, value): until for register, value in values}
+        )
+
+    def forget_sent(self, target: Target) -> None:
+        """Allow values again that MVM surely did not record."""
+        place, values = target
+        for register, value in values:
+            self._sent.pop((place, register, value), None)
+
+    def recently_sent(self, target: Target) -> bool:
+        """Return whether any of these values may just have been recorded."""
+        now = self.hass.loop.time()
+        place, values = target
+        return any(
+            now < self._sent.get((place, register, value), now)
+            for register, value in values
+        )
+
+    def write_cancelled(self, target: Target, error: BaseException | None) -> None:
+        """Handle a dictation whose caller is gone and cannot learn the outcome."""
+        if isinstance(error, MvmRateLimitError):
+            self.rate_limited(error.retry_after or _MIN_RETRY_SECONDS)
+        # A timeout or an unreadable answer is not a refusal: it may be recorded.
+        if isinstance(error, MvmRateLimitError | MvmRejectedError | MvmAuthError):
+            self.forget_sent(target)
+        else:
+            self.remember_sent(target)
+            LOGGER.warning(
+                "A dictation was cancelled while it was being sent; "
+                "check on MVM whether the reading was recorded"
+            )
+        if self.config_entry is not None:
+            self.config_entry.async_create_task(
+                self.hass, self.async_refresh(), "mvm refresh after a cancellation"
+            )
+
+    async def _async_update_data(self) -> MvmData:
+        async with self.client_lock:
+            # A new client takes over, so the old one must not use the token.
+            if self.unloading:
+                return self.data
+            if (wait := self.retry_wait()) > 0:
+                raise UpdateFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="rate_limited",
+                    # HA truncates the time, which would schedule it too early.
+                    retry_after=wait + 1,
+                )
+            return await self._async_download()
+
+    async def _async_download(self) -> MvmData:
+        errors: dict[str, str] = {}
+        try:
+            # Without the profile MVM uses the account's default one.
+            await self._async_part("profile", self.client.async_load_profile(), errors)
+            meters = await self._async_part(
+                "meters", self.client.async_get_meters(), errors
+            )
+            invoices = await self._async_part(
+                "invoices", self.client.async_get_invoices(), errors
+            )
+        except MvmAuthError as err:
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="auth_failed"
+            ) from err
+        except MvmRateLimitError as err:
+            delay = self.rate_limited(err.retry_after)
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="rate_limited",
+                retry_after=None if delay is None else delay + 1,
+            ) from err
+        except MvmError as err:
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        if meters is None and invoices is None:
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": "; ".join(errors.values())},
+            )
+        self._log_changes(errors)
+        return MvmData(meters, invoices, errors)
+
+    @staticmethod
+    async def _async_part[T](
+        name: str, request: Awaitable[T], errors: dict[str, str]
+    ) -> T | None:
+        try:
+            return await request
+        except MvmRateLimitError:
+            raise
+        except (MvmConnectionError, MvmParseError, MvmRejectedError) as err:
+            errors[name] = str(err)
+            return None
+
+    def _log_changes(self, errors: dict[str, str]) -> None:
+        """Warn once when a part fails and say once when it recovers."""
+        for name, error in errors.items():
+            if name not in self._reported:
+                LOGGER.warning("The %s of MVM cannot be read: %s", name, error)
+        for name in self._reported.keys() - errors.keys():
+            LOGGER.info("The %s of MVM can be read again", name)
+        self._reported = errors

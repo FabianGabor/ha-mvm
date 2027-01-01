@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - beta
+      - dev
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A cancelled release could leave a tag without a GitHub release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tároló letöltése
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python beállítása
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
+      - name: uv beállítása
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+
+      - name: Függőségek telepítése
+        run: uv sync --locked
+
+      - name: Ruff kódellenőrzés
+        run: uv run --locked ruff check . --output-format=github
+
+      - name: Ruff formázás ellenőrzése
+        run: uv run --locked ruff format --check .
+
+      - name: Mypy
+        run: uv run --locked mypy custom_components/mvm --strict --ignore-missing-imports
+
+      # The release of Home Assistant whose quality scale and validators apply.
+      - name: Home Assistant core ellenőrzőinek letöltése
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: home-assistant/core
+          ref: cd52891c1d391d0dcb625381e3a9462a06baab25 # 2026.12.4
+          path: .ha-core
+          sparse-checkout: |
+            script/hassfest
+            packages/hassfest
+
+      - name: Integration Quality Scale
+        run: uv run --locked python scripts/check_quality_scale.py .ha-core
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tároló letöltése
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python beállítása
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
+      - name: uv beállítása
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+
+      - name: Függőségek telepítése
+        run: uv sync --locked
+
+      - name: Tesztek futtatása
+        run: >-
+          uv run --locked python -m pytest
+          --cov=custom_components.mvm
+          --cov-report=term-missing
+          --cov-report=xml
+          --cov-report=json
+
+      - name: Modulonkénti lefedettség
+        run: python3 scripts/check_module_coverage.py coverage.json
+
+  # Every merge into these branches is released: beta as a beta, main as a stable version.
+  release:
+    name: Kiadás
+    if: github.event_name == 'push' && github.ref_name != 'dev'
+    needs: [lint, tests]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      channel: ${{ github.ref_name == 'main' && 'stable' || 'beta' }}
