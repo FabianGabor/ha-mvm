@@ -110,11 +110,14 @@
     "unknown_register": {
       "message": "Not an MVM reading sensor: {entity}"
     },
+    "different_meters": {
+      "message": "One call can only take the meters that MVM lists together. Report the others in a separate call."
+    },
     "different_places": {
       "message": "Readings of only one consumption place can be dictated at a time."
     },
     "dictation_closed": {
-      "message": "Dictation is not open for this consumption place."
+      "message": "A reading of this meter cannot be dictated now."
     },
     "not_dictatable": {
       "message": "This register cannot be dictated: {register}"

@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
 from aiomvm import (
@@ -15,6 +16,7 @@ from aiomvm import (
     MvmParseError,
     MvmRateLimitError,
     MvmRejectedError,
+    Period,
     Place,
 )
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -27,8 +29,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
-    from datetime import date
+    from collections.abc import Awaitable, Iterable
 
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
@@ -56,11 +57,14 @@ class MvmData:
         places.update({meter.place.id: meter.place for meter in self.meters or ()})
         return places
 
-    def meter(self, place_id: str) -> Meter | None:
-        """Return the meters of a place."""
-        return next(
-            (meter for meter in self.meters or () if meter.place.id == place_id), None
-        )
+    def meters_of(self, place_id: str) -> tuple[Meter, ...]:
+        """
+        Return the meters of a place.
+
+        MVM may list one place several times, e.g. with another tariff's meter,
+        each time with its own periods.
+        """
+        return tuple(m for m in self.meters or () if m.place.id == place_id)
 
     def open_invoices(self, place_id: str | None = None) -> list[Invoice]:
         """Return the invoices still to be paid, of one place or of all."""
@@ -121,6 +125,23 @@ def dictation_open(meter: Meter) -> bool | None:
     return (period.start is None or period.start <= today) and (
         period.end is None or today <= period.end
     )
+
+
+def any_dictation_open(meters: tuple[Meter, ...]) -> bool | None:
+    """Return whether any of the meters can be dictated, ``None`` if unknown."""
+    states = [dictation_open(meter) for meter in meters]
+    if any(states):
+        return True
+    return None if not states or None in states else False
+
+
+def relevant_period(periods: Iterable[Period | None]) -> Period | None:
+    """Return the running or next period, without one the last that ended."""
+    today = dt_util.now().date()
+    known = [p for p in periods if p is not None and (p.start or p.end)]
+    if ahead := [p for p in known if p.end is None or p.end >= today]:
+        return min(ahead, key=lambda p: (p.start or date.min, p.end or date.max))
+    return max(known, key=lambda p: p.end or date.min, default=None)
 
 
 class MvmCoordinator(DataUpdateCoordinator[MvmData]):

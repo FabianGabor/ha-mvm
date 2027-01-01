@@ -116,6 +116,10 @@ def _resolve(
     if any(c is not coordinator or m.place.id != meter.place.id for c, m, _ in found):
         msg = "different_places"
         raise _invalid(msg)
+    # MVM lists such meters separately; one dictation for them is untested.
+    if any(m is not meter for _, m, _ in found):
+        msg = "different_meters"
+        raise _invalid(msg)
     return coordinator, meter, [reading for _, _, reading in found]
 
 

@@ -7,7 +7,7 @@ from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_change
 
-from .coordinator import MvmCoordinator, dictation_open, is_overdue
+from .coordinator import MvmCoordinator, any_dictation_open, is_overdue
 from .entity import MvmEntity, MvmPlaceEntity, add_when_found
 
 if TYPE_CHECKING:
@@ -68,8 +68,7 @@ class MvmDictationSensor(_DailyBinarySensor, MvmPlaceEntity):
     @property
     def is_on(self) -> bool | None:
         """Return whether dictation is possible."""
-        meter = self.meter
-        return None if meter is None else dictation_open(meter)
+        return any_dictation_open(self.meters)
 
 
 async def async_setup_entry(
@@ -83,6 +82,7 @@ async def async_setup_entry(
         if coordinator.data.invoices is not None:
             yield MvmOverdueSensor(coordinator)
         for meter in coordinator.data.meters or ():
+            # One per place: add_when_found drops the repeated ones.
             yield MvmDictationSensor(coordinator, meter.place.id)
 
     add_when_found(entry, async_add_entities, find)

@@ -110,11 +110,14 @@
     "unknown_register": {
       "message": "Nem MVM mérőállás-szenzor: {entity}"
     },
+    "different_meters": {
+      "message": "Egy hívásban csak az MVM által együtt listázott mérők állása adható meg. Diktáld a többit külön hívásban."
+    },
     "different_places": {
       "message": "Egyszerre csak egy felhasználási hely mérőállásai diktálhatók."
     },
     "dictation_closed": {
-      "message": "Ezen a felhasználási helyen most nem lehet diktálni."
+      "message": "Ennek a mérőnek az állása most nem diktálható."
     },
     "not_dictatable": {
       "message": "Ez a számláló nem diktálható: {register}"

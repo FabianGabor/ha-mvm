@@ -7,7 +7,7 @@ Nem hivatalos integráció az MVM Next ügyfélfiókhoz. Az MVM Next Android alk
 - **Fiók:** fizetendő összeg, nyitott számlák száma, következő fizetési határidő, lejárt tartozás jelzése, naptár.
 - **Felhasználási helyenként:** fizetendő összeg, utolsó számla, folyószámla-egyenleg, diktálási és éves leolvasási időszak, „diktálás lehetséges” jelzés.
 - **Mérőóránként és számlálónként:** az utolsó ismert mérőállás.
-- **Diktálás:** az `mvm.report_reading` művelet.
+- **Diktálás:** az `mvm.report_reading` művelet. Ha egy felhasználási helyen az MVM külön listáz több mérőt (pl. H tarifa), ezek állását külön hívásban kell megadni.
 
 ## Telepítés (HACS)
 
