@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 from typing import Any
 
 import pytest
@@ -20,6 +21,7 @@ METERS_URL = f"{API_URL}meroora/v3/meroorak"
 PROFILES_URL = f"{API_URL}api/v1/felhasznaloi-profil/list"
 INVOICES_URL = f"{API_URL}api/v1/szamla/list"
 DICTATION_URL = f"{API_URL}meroora/v3/diktalas"
+BILLING_URL = re.compile(f"{API_URL}api/v1/aram-szamlamagyarazo/.*")
 
 
 def jwt(subject: str = SUBJECT) -> str:
@@ -153,6 +155,7 @@ def mvm(aioclient_mock: AiohttpClientMocker) -> AiohttpClientMocker:
     aioclient_mock.post(PROFILES_URL, json={"aktivProfil": 7, "profilok": []})
     aioclient_mock.post(METERS_URL, json=meters_payload())
     aioclient_mock.get(INVOICES_URL, json=invoices_payload())
+    aioclient_mock.get(BILLING_URL, json={})
     return aioclient_mock
 
 

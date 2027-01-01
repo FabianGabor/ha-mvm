@@ -1,7 +1,7 @@
 """Download the data of one account."""
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -27,6 +27,7 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
+from .tariffs import Tariffs, tariff_store
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Iterable
@@ -46,6 +47,8 @@ class MvmData:
     meters: tuple[Meter, ...] | None
     invoices: Invoices | None
     errors: dict[str, str]
+    # Tariff by meter serial, where an invoice tells it.
+    tariffs: dict[str, str] = field(default_factory=dict)
 
     @property
     def places(self) -> dict[str, Place]:
@@ -159,6 +162,9 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = client
+        self._tariffs = Tariffs(client, tariff_store(hass, entry.entry_id))
+        # The tariffs the entities are named after.
+        self._named: dict[str, str] | None = None
         self.account_device_id: str | None = None
         self._reported: dict[str, str] = {}
         # The client's selected profile is shared: one dictation at a time, and no
@@ -239,6 +245,24 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 )
             return await self._async_download()
 
+    def _rename(self, tariffs: dict[str, str]) -> None:
+        """Reload when the tariffs differ from those in the names."""
+        if self._named is None:
+            self._named = tariffs
+            return
+        entry = self.config_entry
+        now = self.hass.loop.time()
+        # A reload forgets what was sent and how long MVM wants no requests.
+        busy = self.dictating or self.retry_wait() > 0
+        if (
+            tariffs != self._named
+            and entry is not None
+            and not busy
+            and not any(now < until for until in self._sent.values())
+        ):
+            self._named = tariffs
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+
     async def _async_download(self) -> MvmData:
         errors: dict[str, str] = {}
         try:
@@ -274,7 +298,10 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 translation_placeholders={"error": "; ".join(errors.values())},
             )
         self._log_changes(errors)
-        return MvmData(meters, invoices, errors)
+        tariffs, retry_after = await self._tariffs.async_find(meters, invoices)
+        self.rate_limited(retry_after)
+        self._rename(tariffs)
+        return MvmData(meters, invoices, errors, tariffs)
 
     @staticmethod
     async def _async_part[T](
