@@ -228,3 +228,14 @@ async def test_new_refresh_token_survives_a_bad_access_token(
     with pytest.raises(MvmParseError):
         await MvmAuth(session, "refresh-0", stored.append).async_access_token()
     assert stored == ["refresh-1"]
+
+
+@pytest.mark.parametrize("broken", [{"access_token": None}, {"expires_in": "soon"}])
+async def test_new_refresh_token_survives_a_bad_answer(
+    session, aioclient_mock, broken
+) -> None:
+    aioclient_mock.post(TOKEN_URL, json={**token_response(), **broken})
+    stored: list[str] = []
+    with pytest.raises(MvmParseError):
+        await MvmAuth(session, "refresh-0", stored.append).async_access_token()
+    assert stored == ["refresh-1"]
