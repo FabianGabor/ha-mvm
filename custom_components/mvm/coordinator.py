@@ -137,9 +137,13 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         self.client_lock = asyncio.Lock()
         # Never queue a second write: after an unclear one it could record twice.
         self.dictating = False
+        self.unloading = False
 
     async def _async_update_data(self) -> MvmData:
         async with self.client_lock:
+            # A new client takes over, so the old one must not use the token.
+            if self.unloading:
+                return self.data
             return await self._async_download()
 
     async def _async_download(self) -> MvmData:

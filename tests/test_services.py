@@ -390,3 +390,29 @@ async def test_unload_waits_for_a_running_dictation(
             await report(hass, readings, confirm=True)
     assert await unload
     assert calls(mvm) == []
+
+
+async def test_no_update_of_an_unloaded_entry_after_a_dictation(
+    hass, mvm, config_entry, frozen, monkeypatch
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    coordinator = config_entry.runtime_data
+    validate = MvmClient.async_validate_readings
+    unloads: list[asyncio.Task] = []
+
+    async def validate_while_unloading(self: MvmClient, *args: Any):
+        unloads.append(
+            asyncio.create_task(hass.config_entries.async_unload(config_entry.entry_id))
+        )
+        for _ in range(20):
+            await asyncio.sleep(0)
+        return await validate(self, *args)
+
+    monkeypatch.setattr(MvmClient, "async_validate_readings", validate_while_unloading)
+    # The refresh after the dictation queues up behind the unload.
+    monkeypatch.setattr(coordinator, "async_request_refresh", coordinator.async_refresh)
+    mvm.mock_calls.clear()
+    await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
+    assert await unloads[0]
+    assert PROFILES_URL not in [str(call[1]) for call in mvm.mock_calls]
