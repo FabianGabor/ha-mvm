@@ -1,0 +1,15 @@
+__pycache__
+.pytest*
+.coverage
+coverage.xml
+.ruff_cache
+.mypy_cache
+.venv
+htmlcov
+dist/
+config/*
+!config/configuration.yaml
+# never commit app packages or captured account data
+*.apk
+*.apks
+*.har
