@@ -188,15 +188,29 @@ async def _async_check_permission(call: ServiceCall) -> None:
 
 async def _async_report_reading(call: ServiceCall) -> ServiceResponse:
     await _async_check_permission(call)
-    coordinator, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
+    coordinator = _resolve(call.hass, call.data[ATTR_READINGS])[0]
+    if coordinator.dictating:
+        msg = "dictation_running"
+        raise _invalid(msg)
+    coordinator.dictating = True
+    try:
+        return await _async_report_alone(call, coordinator)
+    finally:
+        coordinator.dictating = False
+
+
+async def _async_report_alone(
+    call: ServiceCall, coordinator: MvmCoordinator
+) -> ServiceResponse:
     try:
         # The refresh afterwards needs the lock too, so it stays outside.
         async with coordinator.client_lock:
             # An update or a reload may have finished while waiting for the lock.
-            current, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
-            if current is not coordinator:
-                msg = "unknown_register"
-                raise _invalid(msg, entity=", ".join(call.data[ATTR_READINGS]))
+            _, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
+            # A failed update may have left another profile selected.
+            if not coordinator.last_update_success:
+                msg = "stale_data"
+                raise _invalid(msg)
             _check(meter, readings)
             response = await _async_dictate(
                 coordinator.client,

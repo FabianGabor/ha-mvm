@@ -135,6 +135,8 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         # The client's selected profile is shared: one dictation at a time, and no
         # update may change the profile between its steps.
         self.client_lock = asyncio.Lock()
+        # Never queue a second write: after an unclear one it could record twice.
+        self.dictating = False
 
     async def _async_update_data(self) -> MvmData:
         async with self.client_lock:

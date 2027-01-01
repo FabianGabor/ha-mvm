@@ -136,6 +136,12 @@
     },
     "unknown_outcome": {
       "message": "It is unknown whether MVM recorded the reading. Check at MVM before submitting again."
+    },
+    "dictation_running": {
+      "message": "A dictation is already running, wait until it ends."
+    },
+    "stale_data": {
+      "message": "The last update failed. Dictation works again after a successful update."
     }
   },
   "services": {

@@ -9,6 +9,7 @@ import probatio as vol
 import pytest
 from aiomvm import MvmClient
 from aiomvm.const import TOKEN_URL
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -302,9 +303,17 @@ async def test_dictations_of_a_place_do_not_overlap(
     await setup(hass, config_entry)
     dictation(mvm)
     readings = {sensor(hass, "FH1_E100-1"): 12100}
-    await asyncio.gather(
-        report(hass, readings, confirm=True), report(hass, readings, confirm=True)
-    )
+    async with config_entry.runtime_data.client_lock:
+        first = asyncio.create_task(report(hass, readings, confirm=True))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        with pytest.raises(ServiceValidationError) as error:
+            await report(hass, readings, confirm=True)
+        assert error.value.translation_key == "dictation_running"
+    assert (await first)["recorded"]
+    assert calls(mvm) == [VALIDATE, START, FINISH]
+    # The refusal ends with the running dictation.
+    await report(hass, readings, confirm=True)
     assert calls(mvm) == [VALIDATE, START, FINISH] * 2
 
 
@@ -335,7 +344,7 @@ async def test_no_update_between_the_steps_of_a_dictation(
     assert urls.index(FINISH) < urls.index(PROFILES_URL)
 
 
-@pytest.mark.parametrize("change", ["meters_gone", "reloaded"])
+@pytest.mark.parametrize("change", ["meters_gone", "update_failed"])
 async def test_targets_are_resolved_again_after_waiting_for_an_update(
     hass, mvm, config_entry, frozen, change
 ) -> None:
@@ -347,11 +356,37 @@ async def test_targets_are_resolved_again_after_waiting_for_an_update(
         task = asyncio.create_task(report(hass, readings, confirm=True))
         for _ in range(20):
             await asyncio.sleep(0)
-        if change == "reloaded":
-            assert await hass.config_entries.async_reload(config_entry.entry_id)
+        if change == "update_failed":
+            coordinator.last_update_success = False
         else:
             coordinator.data = replace(coordinator.data, meters=())
     with pytest.raises(ServiceValidationError) as error:
         await task
-    assert error.value.translation_key == "unknown_register"
+    assert (
+        error.value.translation_key
+        == {
+            "meters_gone": "unknown_register",
+            "update_failed": "stale_data",
+        }[change]
+    )
+    assert calls(mvm) == []
+
+
+async def test_unload_waits_for_a_running_dictation(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    async with config_entry.runtime_data.client_lock:
+        unload = asyncio.create_task(
+            hass.config_entries.async_unload(config_entry.entry_id)
+        )
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert not unload.done()
+        assert config_entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS
+        with pytest.raises(ServiceValidationError):
+            await report(hass, readings, confirm=True)
+    assert await unload
     assert calls(mvm) == []

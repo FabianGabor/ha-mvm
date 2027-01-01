@@ -80,5 +80,7 @@ async def async_remove_config_entry_device(
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool:
-    """Unload one account."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Unload one account, after its running update or dictation."""
+    # A new client must not refresh the token while the old one still works.
+    async with entry.runtime_data.client_lock:
+        return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
