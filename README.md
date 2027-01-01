@@ -11,7 +11,9 @@ Nem hivatalos integráció az MVM Next ügyfélfiókhoz. Az MVM Next Android alk
 
 ## Telepítés (HACS)
 
-1. HACS → ⋮ → Egyéni tárolók → `https://github.com/FabianGabor/ha-mvm`, típus: integráció.
+[![MVM hozzáadása a HACS-hoz](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=FabianGabor&repository=ha-mvm&category=integration)
+
+1. Nyisd meg a fenti gombbal, vagy HACS → ⋮ → Egyéni tárolók → `https://github.com/FabianGabor/ha-mvm`, típus: integráció.
 2. Töltsd le, majd indítsd újra a Home Assistantot.
 3. Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → MVM.
 
