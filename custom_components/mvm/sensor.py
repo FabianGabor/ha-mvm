@@ -21,6 +21,7 @@ from .entity import (
     MvmRegisterEntity,
     add_when_found,
 )
+from .names import reading_names
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -280,9 +281,14 @@ class MvmReadingSensor(MvmRegisterEntity, SensorEntity):
     def __init__(
         self, coordinator: MvmCoordinator, place_id: str, register: Register
     ) -> None:
-        """Take the unit from the kind of utility."""
+        """Take the name from the register, the unit from the kind of utility."""
         super().__init__(coordinator, place_id, register, "reading")
-        utility = coordinator.data.places[place_id].utility
+        data = coordinator.data
+        utility = data.places[place_id].utility
+        registers = [r for m in data.meters_of(place_id) for r in m.registers]
+        name = reading_names(registers, utility, data.tariffs)[register.key]
+        self._attr_translation_key = name.translation_key
+        self._attr_translation_placeholders = name.placeholders
         if utility is not None:
             self._attr_device_class, self._attr_native_unit_of_measurement = _UNITS[
                 utility
@@ -305,6 +311,7 @@ class MvmReadingSensor(MvmRegisterEntity, SensorEntity):
         reading = register.last_reading
         return {
             "meter_serial": register.meter_serial,
+            "tariff": self.coordinator.data.tariffs.get(register.meter_serial),
             "register_type": register.register_type,
             "dictatable": register.dictatable,
             "read_on": reading.read_on if reading else None,

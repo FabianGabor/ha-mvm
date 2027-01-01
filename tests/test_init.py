@@ -21,6 +21,7 @@ from custom_components.mvm.const import CONF_REFRESH_TOKEN, DOMAIN, UPDATE_INTER
 from custom_components.mvm.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import (
+    BILLING_URL,
     INVOICES_URL,
     METERS_URL,
     PROFILES_URL,
@@ -124,12 +125,14 @@ def answers(
     meters: dict,
     invoices: dict,
     token: dict | None = None,
+    billing: dict | None = None,
 ) -> None:
     mock.clear_requests()
     mock.post(TOKEN_URL, **(token or {"json": token_response()}))
     mock.post(PROFILES_URL, json={"aktivProfil": 7})
     mock.post(METERS_URL, **meters)
     mock.get(INVOICES_URL, **invoices)
+    mock.get(BILLING_URL, **(billing or {"json": {}}))
 
 
 async def test_one_part_fails(

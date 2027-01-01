@@ -92,8 +92,110 @@
       "annual_reading_end": {
         "name": "Annual reading end"
       },
-      "reading": {
-        "name": "{register} reading ({serial})"
+      "reading_meter": {
+        "name": "Meter reading{suffix}"
+      },
+      "reading_consumption": {
+        "name": "Consumption{suffix}"
+      },
+      "reading_consumption_tariff": {
+        "name": "{tariff} consumption{suffix}"
+      },
+      "reading_export": {
+        "name": "Export{suffix}"
+      },
+      "reading_export_tariff": {
+        "name": "{tariff} export{suffix}"
+      },
+      "reading_peak": {
+        "name": "Peak consumption{suffix}"
+      },
+      "reading_peak_tariff": {
+        "name": "{tariff} peak consumption{suffix}"
+      },
+      "reading_off_peak": {
+        "name": "Off-peak consumption{suffix}"
+      },
+      "reading_off_peak_tariff": {
+        "name": "{tariff} off-peak consumption{suffix}"
+      },
+      "reading_peak_export": {
+        "name": "Peak export{suffix}"
+      },
+      "reading_peak_export_tariff": {
+        "name": "{tariff} peak export{suffix}"
+      },
+      "reading_off_peak_export": {
+        "name": "Off-peak export{suffix}"
+      },
+      "reading_off_peak_export_tariff": {
+        "name": "{tariff} off-peak export{suffix}"
+      },
+      "reading_controlled": {
+        "name": "Controlled consumption{suffix}"
+      },
+      "reading_controlled_tariff": {
+        "name": "{tariff} controlled consumption{suffix}"
+      },
+      "reading_summer": {
+        "name": "Summer consumption{suffix}"
+      },
+      "reading_summer_tariff": {
+        "name": "{tariff} summer consumption{suffix}"
+      },
+      "reading_winter": {
+        "name": "Winter consumption{suffix}"
+      },
+      "reading_winter_tariff": {
+        "name": "{tariff} winter consumption{suffix}"
+      },
+      "reading_producer_consumption": {
+        "name": "Producer meter consumption{suffix}"
+      },
+      "reading_producer_consumption_tariff": {
+        "name": "{tariff} producer meter consumption{suffix}"
+      },
+      "reading_producer_export": {
+        "name": "Producer meter export{suffix}"
+      },
+      "reading_producer_export_tariff": {
+        "name": "{tariff} producer meter export{suffix}"
+      },
+      "reading_inductive": {
+        "name": "Inductive reactive energy{suffix}"
+      },
+      "reading_inductive_tariff": {
+        "name": "{tariff} inductive reactive energy{suffix}"
+      },
+      "reading_capacitive": {
+        "name": "Capacitive reactive energy{suffix}"
+      },
+      "reading_capacitive_tariff": {
+        "name": "{tariff} capacitive reactive energy{suffix}"
+      },
+      "reading_inductive_export": {
+        "name": "Inductive reactive export{suffix}"
+      },
+      "reading_inductive_export_tariff": {
+        "name": "{tariff} inductive reactive export{suffix}"
+      },
+      "reading_capacitive_export": {
+        "name": "Capacitive reactive export{suffix}"
+      },
+      "reading_capacitive_export_tariff": {
+        "name": "{tariff} capacitive reactive export{suffix}"
+      },
+      "reading_prepaid": {
+        "name": "Prepaid meter reading{suffix}"
+      },
+      "reading_prepaid_tariff": {
+        "name": "{tariff} prepaid meter reading{suffix}"
+      },
+      "reading_other": {
+        "name": "{register}{suffix}"
+      },
+      "reading_other_tariff": {
+        "name": "{tariff} {register}{suffix}"
       }
     }
   },
