@@ -117,7 +117,7 @@
       "message": "Egyszerre csak egy felhasználási hely mérőállásai diktálhatók."
     },
     "dictation_closed": {
-      "message": "Ezen a felhasználási helyen most nem lehet diktálni."
+      "message": "Ennek a mérőnek az állása most nem diktálható."
     },
     "not_dictatable": {
       "message": "Ez a számláló nem diktálható: {register}"

@@ -5,12 +5,12 @@ from datetime import date
 from typing import Any
 
 import pytest
-from aiomvm import Period
+from aiomvm import Meter, Period, Place
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.mvm.const import DOMAIN
-from custom_components.mvm.coordinator import relevant_period
+from custom_components.mvm.coordinator import any_dictation_open, relevant_period
 
 from .conftest import SUBJECT, invoices_payload, meters_payload
 from .test_init import answers, setup, state
@@ -146,7 +146,33 @@ def span(start: int | None, end: int | None) -> Period:
         ([span(22, 28), span(12, None)], span(12, None)),
         ([span(None, 28), span(13, 16)], span(None, 28)),
         ([span(2, None), None], span(2, None)),
+        ([span(8, TODAY.day), span(22, 28)], span(8, 10)),
+        ([span(12, 28), span(12, 16)], span(12, 16)),
     ],
 )
 def test_relevant_period(frozen, periods, expected) -> None:
     assert relevant_period(periods) == expected
+
+
+def meter(enabled: bool | None) -> Meter:
+    return Meter(
+        place=Place(id="FH1", partner_id=None, name=None, address=None, utility=None),
+        registers=(),
+        dictation_period=None,
+        annual_reading_period=None,
+        dictation_enabled=enabled,
+    )
+
+
+@pytest.mark.parametrize(
+    ("enabled", "expected"),
+    [
+        ([], None),
+        ([False, False], False),
+        ([False, True], True),
+        ([None, True], True),
+        ([False, None], None),
+    ],
+)
+def test_any_dictation_open(frozen, enabled, expected) -> None:
+    assert any_dictation_open(tuple(map(meter, enabled))) is expected

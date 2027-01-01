@@ -117,7 +117,7 @@
       "message": "Readings of only one consumption place can be dictated at a time."
     },
     "dictation_closed": {
-      "message": "Dictation is not open for this consumption place."
+      "message": "A reading of this meter cannot be dictated now."
     },
     "not_dictatable": {
       "message": "This register cannot be dictated: {register}"
