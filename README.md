@@ -27,7 +27,7 @@ Béta kiadásokhoz kapcsold be a HACS-eszközön a „Pre-release” kapcsolót.
 
 ## Beállítási adatok
 
-A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome vagy Edge böngészőben, F12 → Network fül (Preserve log bepipálva; a bejelentkezési linket ne kattintva, hanem a címét ebbe a lapba másolva nyisd meg), az `authenticate` vagy `auth` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
+A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome, Edge vagy Firefox böngészőben: új lap, F12 → Network fül, szűrő: `auth`, majd ugyanezen a lapon nyisd meg a bejelentkezési linket (a címét bemásolva, nem kattintva). Bejelentkezés után az `authenticate?` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
 
 ## Adatfrissítés
 
@@ -58,7 +58,7 @@ actions:
 ## Ismert korlátok
 
 - Az API nem hivatalos, az MVM bármikor megváltoztathatja.
-- Bejelentkezni csak asztali Chrome vagy Edge böngészővel lehet kényelmesen, a reCAPTCHA miatt.
+- Bejelentkezni asztali böngészővel (Chrome, Edge vagy Firefox) lehet kényelmesen, a reCAPTCHA miatt.
 - Egy diktálás egy felhasználási hely számlálóira szólhat.
 - Az integráció nem fizet számlát és nem módosít más adatot az MVM-nél.
 
