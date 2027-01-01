@@ -261,3 +261,34 @@ async def test_vanished_place_is_unavailable(
     answers(aioclient_mock, meters={"json": {"meroorak": []}}, invoices={"json": empty})
     await tick(hass, frozen, UPDATE_INTERVAL + timedelta(minutes=1))
     assert state(hass, "sensor", f"{place_id}_amount_due") == "unavailable"
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected"),
+    [((None,), "111"), ((None, "2026.01.20."), "unknown")],
+)
+async def test_latest_invoice_needs_the_due_dates(
+    hass, aioclient_mock, config_entry, frozen, dates, expected
+) -> None:
+    payload = invoices_payload()
+    invoice = payload["aktualisSzamlaList"][0]
+    payload["aktualisSzamlaList"] = [
+        {
+            **invoice,
+            "szamlaInfo": {
+                **invoice["szamlaInfo"],
+                "szamlaSorszam": f"SZ{number}",
+                "szamlaOsszeg": f"{111 * number} Ft",
+                "hatarido": due,
+            },
+        }
+        for number, due in enumerate(dates, 1)
+    ]
+    payload["legutobbiSzamlaList"] = []
+    answers(
+        aioclient_mock,
+        meters={"json": meters_payload()},
+        invoices={"json": payload},
+    )
+    await setup(hass, config_entry)
+    assert state(hass, "sensor", "FH1_latest_invoice") == expected
