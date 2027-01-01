@@ -42,6 +42,11 @@ def core_rules(source: str) -> dict[str, str]:
     raise ValueError(msg)
 
 
+def status_of(value: object) -> object:
+    """Return the status of a rule, declared alone or in a mapping."""
+    return value.get("status") if isinstance(value, dict) else value
+
+
 def check_statuses(
     rules: dict[str, str], declared: dict[str, Any], target: str = TARGET
 ) -> list[str]:
@@ -50,7 +55,7 @@ def check_statuses(
     errors += [f"{name}: unknown rule" for name in declared.keys() - rules.keys()]
     for name in rules.keys() & declared.keys():
         value = declared[name]
-        status = value.get("status") if isinstance(value, dict) else value
+        status = status_of(value)
         comment = value.get("comment") if isinstance(value, dict) else None
         if status not in ("done", "exempt", "todo"):
             errors.append(f"{name}: unknown status {status!r}")
@@ -59,6 +64,11 @@ def check_statuses(
         elif status == "todo" and TIERS.index(rules[name]) <= TIERS.index(target):
             errors.append(f"{name}: required for {target.lower()}")
     return sorted(errors)
+
+
+def done_rules(declared: dict[str, Any]) -> list[str]:
+    """Return the rules whose validators have to pass."""
+    return [name for name, value in declared.items() if status_of(value) == "done"]
 
 
 def run_validators(core: Path, done: list[str]) -> list[str]:
@@ -102,7 +112,7 @@ def main() -> int:
     declared = declared["rules"]
     rules = core_rules(source)
     errors = check_statuses(rules, declared)
-    done = [name for name, value in declared.items() if value == "done"]
+    done = done_rules(declared)
     errors += run_validators(core, done)
     for error in errors:
         print(f"::error::{error}")

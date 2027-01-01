@@ -2,6 +2,7 @@
 
 from typing import TYPE_CHECKING
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
@@ -61,10 +62,19 @@ async def async_remove_config_entry_device(
     entry: MvmConfigEntry,
     device: dr.DeviceEntry,
 ) -> bool:
-    """Allow deleting the device of a place that MVM no longer lists."""
+    """
+    Allow deleting the device of a place that MVM no longer lists.
+
+    Only when both lists are known: a place may be in only one of them.
+    """
+    if entry.state is not ConfigEntryState.LOADED:
+        return False
+    data = entry.runtime_data.data
+    if data.meters is None or data.invoices is None:
+        return False
     account = account_id(entry.runtime_data)
     current = {(DOMAIN, account)} | {
-        (DOMAIN, f"{account}_{place_id}") for place_id in entry.runtime_data.data.places
+        (DOMAIN, f"{account}_{place_id}") for place_id in data.places
     }
     return not device.identifiers & current
 

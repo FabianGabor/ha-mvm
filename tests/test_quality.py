@@ -164,5 +164,34 @@ def test_quality_scale_statuses() -> None:
         "a: required for platinum",
         "b: unknown status '?'",
     ]
+    assert script.done_rules(
+        {"a": "done", "b": {"status": "done", "comment": "c"}, "c": "todo"}
+    ) == ["a", "b"]
     with pytest.raises(ValueError, match="ALL_RULES"):
         script.core_rules("x = 1")
+
+
+@pytest.mark.parametrize("part", ["meters", "invoices"])
+async def test_no_device_removal_while_a_list_is_unknown(
+    hass, mvm, config_entry, frozen, part
+) -> None:
+    await setup(hass, config_entry)
+    registry = dr.async_get(hass)
+    old = registry.async_get_or_create(
+        config_entry_id=config_entry.entry_id,
+        identifiers={(DOMAIN, f"{SUBJECT}_GONE")},
+    )
+    coordinator = config_entry.runtime_data
+    coordinator.data = replace(coordinator.data, **{part: None})
+    assert not await async_remove_config_entry_device(hass, config_entry, old)
+
+
+async def test_no_device_removal_while_unloaded(
+    hass, mvm, config_entry, frozen
+) -> None:
+    await setup(hass, config_entry)
+    device = dr.async_entries_for_config_entry(
+        dr.async_get(hass), config_entry.entry_id
+    )[0]
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    assert not await async_remove_config_entry_device(hass, config_entry, device)
