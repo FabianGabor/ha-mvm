@@ -26,8 +26,15 @@ from custom_components.mvm import async_unload_entry, services
 from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.services import _echoed_value
 
-from .conftest import DICTATION_URL, PROFILES_URL, SUBJECT, token_response
-from .test_init import setup
+from .conftest import (
+    DICTATION_URL,
+    PROFILES_URL,
+    SUBJECT,
+    invoices_payload,
+    meters_payload,
+    token_response,
+)
+from .test_init import answers, setup
 
 VALIDATE = f"{DICTATION_URL}/meroallas-validacio"
 START = f"{DICTATION_URL}/inditas"
@@ -769,3 +776,43 @@ async def test_unverified_record_is_not_sent_again(
             await report(hass, readings, confirm=True)
         keys.append(error.value.translation_key)
     assert keys == ["unverified_record", "recently_sent"]
+
+
+@pytest.mark.parametrize("names", [True, False])
+async def test_counters_without_an_id_or_a_type(
+    hass, aioclient_mock, config_entry, frozen, names
+) -> None:
+    payload = meters_payload()
+    first, second = payload["meroorak"][0]["meroorak"]
+    for item in (first, second):
+        del item["meroora"]["szamlaloAzonosito"]
+        if not names:
+            del item["meroora"]["szamlaloTipusMegnevezes"]
+    # One counter keeps its type, the other has none at all.
+    del second["meroora"]["szamlaloTipus"]
+    answers(
+        aioclient_mock,
+        meters={"json": payload},
+        invoices={"json": invoices_payload()},
+    )
+    await setup(hass, config_entry)
+    readings = {
+        sensor(hass, "FH1_E100-MINDENNAPSZAKI"): 12100,
+        sensor(hass, "FH1_E100"): 3100,
+    }
+    for entity_id in readings:
+        assert entity_id is not None
+        assert "None" not in hass.states.get(entity_id).name
+        assert "none" not in entity_id
+    echo = prepared("OK")
+    echo["elokeszitettErtekek"].append(
+        {
+            "gyariSzam": "E100",
+            "rogzitettErtek": "3100",
+            "rogzitettErtekMinosites": "OK",
+        }
+    )
+    aioclient_mock.post(VALIDATE, json=echo)
+    result = await report(hass, readings)
+    assert result["recorded"] is False
+    assert len(result["values"]) == 2

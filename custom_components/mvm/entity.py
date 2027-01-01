@@ -114,7 +114,11 @@ class MvmRegisterEntity(MvmPlaceEntity):
         super().__init__(coordinator, place_id, key, f"{register.key}_")
         self.register_key = register.key
         self._attr_translation_placeholders = {
-            "register": register.register_name or register.register_id,
+            # MVM does not name or number every counter.
+            "register": register.register_name
+            or register.register_id
+            or register.register_type
+            or "-",
             "serial": register.meter_serial,
         }
 
