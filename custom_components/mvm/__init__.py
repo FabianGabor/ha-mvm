@@ -1,0 +1,61 @@
+"""MVM: invoices, debts, meters and meter reading for Home Assistant."""
+
+from typing import TYPE_CHECKING
+
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .api import MvmAuth, MvmClient
+from .const import CONF_REFRESH_TOKEN, DOMAIN, MANUFACTURER
+from .coordinator import MvmCoordinator
+from .services import async_setup_services
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.typing import ConfigType
+
+    from .data import MvmConfigEntry
+from .entity import account_id
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.CALENDAR, Platform.SENSOR]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001
+    """Register the actions."""
+    async_setup_services(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool:
+    """Set up one account."""
+
+    @callback
+    def store_refresh_token(token: str) -> None:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_REFRESH_TOKEN: token}
+        )
+
+    session = async_get_clientsession(hass)
+    auth = MvmAuth(session, entry.data[CONF_REFRESH_TOKEN], store_refresh_token)
+    coordinator = MvmCoordinator(hass, entry, MvmClient(session, auth))
+    await coordinator.async_config_entry_first_refresh()
+    # The places hang under the account's device, so it must exist first.
+    account = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, account_id(coordinator))},
+        entry_type=dr.DeviceEntryType.SERVICE,
+        manufacturer=MANUFACTURER,
+        translation_key="account",
+    )
+    coordinator.account_device_id = account.id
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool:
+    """Unload one account."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

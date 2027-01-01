@@ -1,0 +1,131 @@
+name: Kiadás
+
+on:
+  # Called by ci.yml after a merge into beta or main (stable).
+  workflow_call:
+    inputs:
+      channel:
+        required: true
+        type: string
+  # For a beta of another branch, or to repeat a failed release.
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Csatorna: beta = előzetes kiadás bármely ágról, stable = stabil kiadás a main ágról"
+        required: true
+        type: choice
+        options:
+          - beta
+          - stable
+        default: beta
+
+permissions: {}
+
+concurrency:
+  # Per branch, so that a waiting stable release is never replaced by a beta.
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Kiadás
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - name: A forráság ellenőrzése
+        if: inputs.channel == 'stable' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Stabil kiadás csak a main ágról indítható."
+          exit 1
+
+      - name: Tároló letöltése
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Python beállítása
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
+      - name: uv beállítása
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+
+      - name: Függőségek telepítése
+        run: uv sync --locked
+
+      - name: Verziószám kiszámítása
+        id: version
+        run: uv run --locked python scripts/next_version.py "$CHANNEL" >> "$GITHUB_OUTPUT"
+
+      - name: Verziószám beírása a kiadási fájlokba
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          jq --arg version "$VERSION" '.version = $version' custom_components/mvm/manifest.json > manifest.tmp
+          mv manifest.tmp custom_components/mvm/manifest.json
+          uv version --no-sync "$VERSION"
+          echo "Új verzió: $VERSION"
+
+      - name: Tesztek futtatása
+        run: uv run --locked python -m pytest
+
+      - name: Hassfest-ellenőrzés
+        uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
+
+      - name: HACS-ellenőrzés
+        uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        with:
+          category: integration
+          ignore: brands
+
+      - name: Kiadási jegyzet összeállítása
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          args=("$VERSION" --previous "$PREVIOUS" --repository "$REPOSITORY")
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          uv run --locked python scripts/release_notes.py "${args[@]}" > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
+
+      # The release commit is only reachable through its tag, so beta releases
+      # never touch the source branch and a protected main needs no bypass.
+      - name: Kiadási commit és címke létrehozása
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --allow-empty -m "chore(release): $VERSION" -- custom_components/mvm/manifest.json pyproject.toml uv.lock
+          git tag "$VERSION"
+          git push origin "refs/tags/$VERSION"
+
+      - name: Kiadási fájlok elkészítése
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist/custom_components
+          cp -r custom_components/mvm dist/custom_components/
+          find dist -name "__pycache__" -type d -prune -exec rm -rf {} +
+          (cd dist && zip -qr "$RUNNER_TEMP/mvm-$VERSION.zip" custom_components/mvm)
+
+      - name: GitHub-kiadás létrehozása
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: MVM v${{ steps.version.outputs.version }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          files: ${{ runner.temp }}/mvm-${{ steps.version.outputs.version }}.zip
+          prerelease: ${{ steps.version.outputs.prerelease }}

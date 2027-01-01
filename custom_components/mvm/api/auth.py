@@ -1,0 +1,231 @@
+"""
+Login to MVM's Keycloak realm, with the authorization code flow and PKCE.
+
+MVM protects the login form with reCAPTCHA, so the user logs in with their own
+browser. The browser cannot open the app's address that Keycloak redirects to;
+the user hands that address over, and the code in it is exchanged for tokens.
+The password never reaches this client.
+"""
+
+import asyncio
+import base64
+import hashlib
+import json
+import re
+import secrets
+import time
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import aiohttp
+
+from .const import (
+    AUTHORIZATION_URL,
+    CLIENT_ID,
+    REDIRECT_URI,
+    SCOPE,
+    TIMEOUT_SECONDS,
+    TOKEN_URL,
+)
+from .errors import (
+    MvmAuthError,
+    MvmConnectionError,
+    MvmParseError,
+    MvmRateLimitError,
+    MvmRedirectError,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+# Refresh this many seconds before the access token expires.
+_EXPIRY_MARGIN = 30
+_TIMEOUT = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)
+# Also finds the address inside a line copied from the browser's console.
+_REDIRECT_RE = re.compile(re.escape(REDIRECT_URI) + r"""\?[^\s'"<>]+""")
+
+
+@dataclass(frozen=True, slots=True)
+class Tokens:
+    """Tokens of a session; their values never appear in ``repr``."""
+
+    access_token: str = field(repr=False)
+    refresh_token: str = field(repr=False)
+    expires_at: float
+    subject: str = field(repr=False)
+    username: str | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizationRequest:
+    """One login attempt: the page to open and what proves it is ours."""
+
+    url: str
+    state: str = field(repr=False)
+    verifier: str = field(repr=False)
+
+    @classmethod
+    def create(cls) -> AuthorizationRequest:
+        """Start a login with fresh secrets."""
+        verifier = secrets.token_urlsafe(64)
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode()).digest()
+        ).rstrip(b"=")
+        state = secrets.token_urlsafe(16)
+        query = urlencode(
+            {
+                "client_id": CLIENT_ID,
+                "redirect_uri": REDIRECT_URI,
+                "response_type": "code",
+                "scope": SCOPE,
+                "state": state,
+                "code_challenge": challenge.decode(),
+                "code_challenge_method": "S256",
+            }
+        )
+        return cls(f"{AUTHORIZATION_URL}?{query}", state, verifier)
+
+    def code_from(self, pasted: str) -> str:
+        """Return the code of the address that the login redirected to."""
+        if (match := _REDIRECT_RE.search(pasted)) is None:
+            msg = "The text holds no address of the app"
+            raise MvmRedirectError(msg)
+        query = parse_qs(urlsplit(match.group()).query)
+        if query.get("state") != [self.state] or not query.get("code"):
+            msg = "The address belongs to another login"
+            raise MvmRedirectError(msg)
+        return query["code"][0]
+
+
+def _token_claims(token: str) -> tuple[str, str | None]:
+    """
+    Return the account's ID and e-mail address from an access token.
+
+    The token is not verified, as it comes straight from Keycloak over TLS.
+    """
+    try:
+        payload = token.split(".")[1]
+        claims = json.loads(
+            base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+        )
+        subject = str(claims["sub"])
+        username = claims.get("email") or claims.get("preferred_username")
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as err:
+        msg = "The access token cannot be read"
+        raise MvmParseError(msg) from err
+    return subject, str(username) if username else None
+
+
+def _retry_after(response: aiohttp.ClientResponse) -> int | None:
+    value = response.headers.get("Retry-After", "")
+    return int(value) if value.isdecimal() else None
+
+
+def check_status(response: aiohttp.ClientResponse) -> None:
+    """Raise the errors that every endpoint can answer with."""
+    if response.status == HTTPStatus.TOO_MANY_REQUESTS:
+        raise MvmRateLimitError(_retry_after(response))
+    if response.status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+        msg = f"MVM answered HTTP {response.status}"
+        raise MvmConnectionError(msg)
+
+
+class MvmAuth:
+    """Keep a session of one account alive."""
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        refresh_token: str | None = None,
+        on_refresh_token: Callable[[str], None] | None = None,
+    ) -> None:
+        """
+        Use the caller's session.
+
+        ``on_refresh_token`` is called when MVM replaces the refresh token, so
+        that the caller can store the new one.
+        """
+        self._session = session
+        self._refresh_token = refresh_token
+        self._on_refresh_token = on_refresh_token
+        self._tokens: Tokens | None = None
+        self._lock = asyncio.Lock()
+
+    async def async_exchange(
+        self, request: AuthorizationRequest, pasted: str
+    ) -> Tokens:
+        """Finish a login with the address that the browser was sent to."""
+        return await self._async_request_tokens(
+            {
+                "grant_type": "authorization_code",
+                "code": request.code_from(pasted),
+                "redirect_uri": REDIRECT_URI,
+                "code_verifier": request.verifier,
+            }
+        )
+
+    async def async_access_token(self, *, force: bool = False) -> str:
+        """Return a valid access token, refreshing it if needed."""
+        async with self._lock:
+            tokens = self._tokens
+            if (
+                not force
+                and tokens is not None
+                and time.monotonic() < tokens.expires_at
+            ):
+                return tokens.access_token
+            if self._refresh_token is None:
+                msg = "Not logged in"
+                raise MvmAuthError(msg)
+            tokens = await self._async_request_tokens(
+                {"grant_type": "refresh_token", "refresh_token": self._refresh_token}
+            )
+            return tokens.access_token
+
+    async def _async_request_tokens(self, data: dict[str, str]) -> Tokens:
+        try:
+            async with self._session.post(
+                TOKEN_URL,
+                data={"client_id": CLIENT_ID, **data},
+                allow_redirects=False,
+                timeout=_TIMEOUT,
+            ) as response:
+                check_status(response)
+                if response.status in (HTTPStatus.BAD_REQUEST, HTTPStatus.UNAUTHORIZED):
+                    msg = "The session has expired"
+                    raise MvmAuthError(msg)
+                if response.status != HTTPStatus.OK:
+                    msg = f"MVM answered HTTP {response.status}"
+                    raise MvmConnectionError(msg)
+                body: Any = await response.json(content_type=None)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            msg = "MVM cannot be reached"
+            raise MvmConnectionError(msg) from err
+        except ValueError as err:
+            msg = "MVM's token response is not JSON"
+            raise MvmParseError(msg) from err
+        return self._store(body)
+
+    def _store(self, body: Any) -> Tokens:
+        try:
+            access_token = str(body["access_token"])
+            refresh_token = str(body["refresh_token"])
+            lifetime = int(body["expires_in"])
+        except (KeyError, TypeError, ValueError) as err:
+            msg = "MVM's token response lacks a token"
+            raise MvmParseError(msg) from err
+        subject, username = _token_claims(access_token)
+        self._tokens = Tokens(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            expires_at=time.monotonic() + lifetime - _EXPIRY_MARGIN,
+            subject=subject,
+            username=username,
+        )
+        if refresh_token != self._refresh_token:
+            self._refresh_token = refresh_token
+            if self._on_refresh_token is not None:
+                self._on_refresh_token(refresh_token)
+        return self._tokens

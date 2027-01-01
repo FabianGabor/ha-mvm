@@ -1,0 +1,135 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Log in to your MVM Next account",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
+        "data": {
+          "redirect_url": "The copied line or address"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in again",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome or Edge open a new tab, press F12 and select the Console.\n2. In that tab open the [MVM login]({url}) and log in.\n3. The page seems to stay. The console shows a line with an `omniapp://login?...` address. Copy the whole line.\n4. Paste it here within a minute. If it expired, open the link again and copy the new line.",
+        "data": {
+          "redirect_url": "The copied line or address"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "This holds no omniapp://login address of this login.",
+      "code_expired": "The code expired or was already used. Open the link again and copy the new line.",
+      "cannot_connect": "MVM's server cannot be reached.",
+      "unknown": "Unexpected error, see the log."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Logged in again.",
+      "wrong_account": "Log in with the same account."
+    }
+  },
+  "device": {
+    "account": {
+      "name": "MVM account"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "dictation_open": {
+        "name": "Dictation open"
+      },
+      "overdue": {
+        "name": "Overdue payment"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendar"
+      }
+    },
+    "sensor": {
+      "amount_due": {
+        "name": "Amount due"
+      },
+      "next_due_date": {
+        "name": "Next due date"
+      },
+      "open_invoices": {
+        "name": "Open invoices"
+      },
+      "account_balance": {
+        "name": "Account balance"
+      },
+      "latest_invoice": {
+        "name": "Latest invoice"
+      },
+      "dictation_start": {
+        "name": "Dictation period start"
+      },
+      "dictation_end": {
+        "name": "Dictation period end"
+      },
+      "annual_reading_start": {
+        "name": "Annual reading start"
+      },
+      "annual_reading_end": {
+        "name": "Annual reading end"
+      },
+      "reading": {
+        "name": "{register} reading ({serial})"
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "The MVM session expired, log in again."
+    },
+    "rate_limited": {
+      "message": "MVM refuses requests for a while."
+    },
+    "update_failed": {
+      "message": "Downloading the data of MVM failed: {error}"
+    },
+    "unknown_register": {
+      "message": "Not an MVM reading sensor: {entity}"
+    },
+    "different_places": {
+      "message": "Readings of only one consumption place can be dictated at a time."
+    },
+    "dictation_closed": {
+      "message": "Dictation is not open for this consumption place."
+    },
+    "not_dictatable": {
+      "message": "This register cannot be dictated: {register}"
+    },
+    "unusual_value": {
+      "message": "MVM finds the value unusual. Check it, and if it is right, allow unusual values."
+    },
+    "no_session": {
+      "message": "MVM did not start the dictation."
+    },
+    "dictation_failed": {
+      "message": "Dictation failed, check on MVM's website: {error}"
+    }
+  },
+  "services": {
+    "report_reading": {
+      "name": "Report meter reading",
+      "description": "Checks the meter reading and, once confirmed, sends it to MVM.",
+      "fields": {
+        "readings": {
+          "name": "Readings",
+          "description": "Pairs of reading sensor and value, of one consumption place."
+        },
+        "confirm": {
+          "name": "Send",
+          "description": "When off, the values are only checked and nothing is recorded."
+        },
+        "allow_unusual": {
+          "name": "Allow unusual value",
+          "description": "Sends even if MVM finds the value unusual."
+        }
+      }
+    }
+  }
+}

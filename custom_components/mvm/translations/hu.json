@@ -1,0 +1,135 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bejelentkezés az MVM Next fiókba",
+        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, és válaszd a Console (Konzol) fület.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább. A konzolban megjelenik egy sor, benne `omniapp://login?...` címmel. Másold ki az egész sort.\n4. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új sort.",
+        "data": {
+          "redirect_url": "A kimásolt sor vagy cím"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Jelentkezz be újra",
+        "description": "Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben kell belépned. A jelszavad nem jut el a Home Assistanthoz.\n\n1. Asztali Chrome vagy Edge böngészőben nyiss egy új lapot, nyomd meg az F12-t, és válaszd a Console (Konzol) fület.\n2. Nyisd meg ugyanazon a lapon ezt: [MVM bejelentkezés]({url}), majd jelentkezz be.\n3. Az oldal látszólag nem lép tovább. A konzolban megjelenik egy sor, benne `omniapp://login?...` címmel. Másold ki az egész sort.\n4. Illeszd be ide egy percen belül. Ha lejárt, nyisd meg újra a linket, és másold ki az új sort.",
+        "data": {
+          "redirect_url": "A kimásolt sor vagy cím"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Ebben nincs a mostani bejelentkezéshez tartozó omniapp://login cím.",
+      "code_expired": "A kód lejárt vagy már fel volt használva. Nyisd meg újra a linket, és másold ki az új sort.",
+      "cannot_connect": "Nem sikerült elérni az MVM szerverét.",
+      "unknown": "Váratlan hiba történt, a részletek a naplóban vannak."
+    },
+    "abort": {
+      "already_configured": "Ez a fiók már be van állítva.",
+      "reauth_successful": "Sikeres újbóli bejelentkezés.",
+      "wrong_account": "Ugyanazzal a fiókkal jelentkezz be."
+    }
+  },
+  "device": {
+    "account": {
+      "name": "MVM fiók"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "dictation_open": {
+        "name": "Diktálás lehetséges"
+      },
+      "overdue": {
+        "name": "Lejárt tartozás"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Naptár"
+      }
+    },
+    "sensor": {
+      "amount_due": {
+        "name": "Fizetendő"
+      },
+      "next_due_date": {
+        "name": "Következő fizetési határidő"
+      },
+      "open_invoices": {
+        "name": "Nyitott számlák"
+      },
+      "account_balance": {
+        "name": "Folyószámla-egyenleg"
+      },
+      "latest_invoice": {
+        "name": "Utolsó számla"
+      },
+      "dictation_start": {
+        "name": "Diktálási időszak kezdete"
+      },
+      "dictation_end": {
+        "name": "Diktálási időszak vége"
+      },
+      "annual_reading_start": {
+        "name": "Éves leolvasás kezdete"
+      },
+      "annual_reading_end": {
+        "name": "Éves leolvasás vége"
+      },
+      "reading": {
+        "name": "{register} mérőállás ({serial})"
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Az MVM-munkamenet lejárt, jelentkezz be újra."
+    },
+    "rate_limited": {
+      "message": "Az MVM átmenetileg visszautasítja a kéréseket."
+    },
+    "update_failed": {
+      "message": "Az MVM adatainak letöltése nem sikerült: {error}"
+    },
+    "unknown_register": {
+      "message": "Nem MVM mérőállás-szenzor: {entity}"
+    },
+    "different_places": {
+      "message": "Egyszerre csak egy felhasználási hely mérőállásai diktálhatók."
+    },
+    "dictation_closed": {
+      "message": "Ezen a felhasználási helyen most nem lehet diktálni."
+    },
+    "not_dictatable": {
+      "message": "Ez a számláló nem diktálható: {register}"
+    },
+    "unusual_value": {
+      "message": "Az MVM szokatlannak tartja az értéket. Ellenőrizd, és ha helyes, engedélyezd a szokatlan értéket."
+    },
+    "no_session": {
+      "message": "Az MVM nem indította el a diktálást."
+    },
+    "dictation_failed": {
+      "message": "A diktálás nem sikerült, ellenőrizd az MVM oldalán: {error}"
+    }
+  },
+  "services": {
+    "report_reading": {
+      "name": "Mérőállás diktálása",
+      "description": "Ellenőrzi, majd megerősítés után beküldi a mérőállást az MVM-nek.",
+      "fields": {
+        "readings": {
+          "name": "Mérőállások",
+          "description": "Mérőállás-szenzor és érték párok, egy felhasználási helyhez."
+        },
+        "confirm": {
+          "name": "Beküldés",
+          "description": "Kikapcsolva csak ellenőrzés történik, semmi nem kerül rögzítésre."
+        },
+        "allow_unusual": {
+          "name": "Szokatlan érték engedélyezése",
+          "description": "Beküldi akkor is, ha az MVM szokatlannak tartja az értéket."
+        }
+      }
+    }
+  }
+}
