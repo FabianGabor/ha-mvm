@@ -14,5 +14,6 @@ The field names come from the app's data classes; the formats of amounts and dat
 ## Decisions
 
 - Login (verified 2027-01-01): the Keycloak form has reCAPTCHA, so the user logs in in a browser and pastes the `omniapp://login?code=...` address; only the offline refresh token is stored. No headless login, no password grant: both would sidestep the bot protection.
+- Desktop Chrome does not print the redirect address: the console only says `Failed to launch 'omniapp:'` (first real login, 2027-01-01, Windows). The address is in the `Location` header of the 302 response on the Network tab. Verified in Chrome, Edge and Firefox (there the list says `NS_ERROR_UNKNOWN_PROTOCOL`, the 302 is in the details): the request is the `authenticate?` POST.
 - The API client becomes the package `aiomvm` (maintainer decision, 2027-01-01); since 2027-01-01 the integration depends on an exact version of it from PyPI.
 - Only residential (`LAKOSSAGI`) profiles, and the active one.

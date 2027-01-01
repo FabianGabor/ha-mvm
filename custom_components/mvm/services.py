@@ -143,7 +143,8 @@ def _check_echo(
 ) -> None:
     """Refuse an answer about other registers or values than the submitted ones."""
     sent = sorted(
-        (r.register.meter_serial, r.register.register_type, r.value) for r in readings
+        (r.register.meter_serial, r.register.register_type or "", r.value)
+        for r in readings
     )
     answered = sorted(
         (v.meter_serial or "", v.register_type or "", _echoed_value(v.value))

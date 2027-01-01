@@ -21,13 +21,13 @@ Béta kiadásokhoz kapcsold be a HACS-eszközön a „Pre-release” kapcsolót.
 
 ## Biztonság és adatvédelem
 
-- Az MVM bejelentkezését reCAPTCHA védi, ezért a saját böngésződben lépsz be, és az integráció beállításakor egy kimásolt sort illesztesz be (az űrlap leírja a lépéseket). A jelszavad nem jut el a Home Assistanthoz. Csak a bejelentkezéskor kapott megújító tokent menti el a Home Assistant beállításai közé. A token a Home Assistant mentéseiben is benne van, ezért a mentéseket védd.
+- Az MVM bejelentkezését reCAPTCHA védi, ezért a saját böngésződben lépsz be, és az integráció beállításakor egy kimásolt címet illesztesz be (az űrlap leírja a lépéseket). A jelszavad nem jut el a Home Assistanthoz. Csak a bejelentkezéskor kapott megújító tokent menti el a Home Assistant beállításai közé. A token a Home Assistant mentéseiben is benne van, ezért a mentéseket védd.
 - A diagnosztika nem tartalmaz nevet, címet, azonosítót, összeget vagy mérőállást.
 - Az adatok 6 óránként frissülnek.
 
 ## Beállítási adatok
 
-A beállításhoz egyetlen mező van: a bejelentkezés után a Chrome konzoljából kimásolt sor, benne az `omniapp://login?...` címmel. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
+A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome, Edge vagy Firefox böngészőben: új lap, F12 → Network fül, szűrő: `auth`, majd ugyanezen a lapon nyisd meg a bejelentkezési linket (a címét bemásolva, nem kattintva). Bejelentkezés után az `authenticate?` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
 
 ## Adatfrissítés
 
@@ -58,13 +58,13 @@ actions:
 ## Ismert korlátok
 
 - Az API nem hivatalos, az MVM bármikor megváltoztathatja.
-- Bejelentkezni csak asztali Chrome vagy Edge böngészővel lehet kényelmesen, a reCAPTCHA miatt.
+- Bejelentkezni asztali böngészővel (Chrome, Edge vagy Firefox) lehet kényelmesen, a reCAPTCHA miatt.
 - Egy diktálás egy felhasználási hely számlálóira szólhat.
 - Az integráció nem fizet számlát és nem módosít más adatot az MVM-nél.
 
 ## Hibaelhárítás
 
-- **„A kód lejárt”:** a kimásolt sort egy percen belül kell beilleszteni. Nyisd meg újra a linket.
+- **„A kód lejárt”:** a kimásolt címet egy percen belül kell beilleszteni. Nyisd meg újra a linket.
 - **Nem elérhető érzékelők:** az MVM nem válaszol, vagy a felhasználási hely eltűnt a fiókból. A napló megmondja, melyik rész nem olvasható. Az eltűnt hely eszköze törölhető.
 - **„Nem tudni, hogy az MVM rögzítette-e”:** nézd meg az MVM oldalán, mielőtt újra diktálsz.
 - Hibajegyhez csatold a diagnosztikát (az integrációnál: Diagnosztika letöltése).

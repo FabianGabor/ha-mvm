@@ -32,6 +32,7 @@ async def async_get_config_entry_diagnostics(
                 "registers": [
                     {
                         "type": register.register_type,
+                        "has_id": register.register_id is not None,
                         "dictatable": register.dictatable,
                         "has_reading": register.last_reading is not None,
                     }
