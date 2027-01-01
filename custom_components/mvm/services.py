@@ -4,6 +4,17 @@ import re
 from typing import TYPE_CHECKING, Any
 
 import probatio as vol
+from aiomvm import (
+    DictationResult,
+    DictationStatus,
+    Meter,
+    MvmClient,
+    MvmError,
+    MvmUnknownOutcomeError,
+    ReadingInput,
+    ReadingQuality,
+)
+from aiomvm.values import read_amount
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import (
@@ -22,17 +33,6 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
-from .api import (
-    DictationResult,
-    DictationStatus,
-    Meter,
-    MvmClient,
-    MvmError,
-    MvmUnknownOutcomeError,
-    ReadingInput,
-    ReadingQuality,
-)
-from .api.values import read_amount
 from .const import DOMAIN
 from .coordinator import dictation_open
 from .entity import account_id

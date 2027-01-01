@@ -3,17 +3,17 @@
 from unittest.mock import patch
 
 import pytest
-from homeassistant.config_entries import SOURCE_USER
-from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
-
-from custom_components.mvm.api import (
+from aiomvm import (
     MvmAuthError,
     MvmConnectionError,
     MvmParseError,
     MvmRedirectError,
     Tokens,
 )
+from homeassistant.config_entries import SOURCE_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
 from custom_components.mvm.const import CONF_REFRESH_TOKEN, DOMAIN
 
 from .conftest import SUBJECT

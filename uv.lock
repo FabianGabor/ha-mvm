@@ -168,6 +168,18 @@ wheels = [
 ]
 
 [[package]]
+name = "aiomvm"
+version = "2027.1.0b1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "aiohttp" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e6/b0/2a3de6b9c3c57ba56d7a2f5725bc7917d844d47fcd5dd4e2731c2be4c31d/aiomvm-2027.1.0b1.tar.gz", hash = "sha256:187114e2e9f3fee55a7202dc4c52bd5a8f9f03d9a50d9e2221766314bab853c4", size = 23826, upload-time = "2027-01-01T16:56:26.749Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a0/b4/ab9945226ce3b5024a88641121a4bcd4086b211a015cf7d37ab3205f374f/aiomvm-2027.1.0b1-py3-none-any.whl", hash = "sha256:aac889c5ae1f1c899b0b32c1708256ba325b7704e23d425d5cebb5595da6cc4e", size = 15971, upload-time = "2027-01-01T16:56:25.94Z" },
+]
+
+[[package]]
 name = "aiooui"
 version = "0.1.11"
 source = { registry = "https://pypi.org/simple" }
@@ -930,6 +942,7 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "aiomvm" },
     { name = "homeassistant" },
     { name = "mypy" },
     { name = "pytest-cov" },
@@ -941,6 +954,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aiomvm", specifier = "==2027.1.0b1" },
     { name = "homeassistant", specifier = "==2026.10.4" },
     { name = "mypy", specifier = "==2.5.0" },
     { name = "pytest-cov", specifier = "==7.1.0" },

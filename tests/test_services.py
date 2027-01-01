@@ -6,6 +6,7 @@ from typing import Any
 
 import probatio as vol
 import pytest
+from aiomvm.const import TOKEN_URL
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -17,7 +18,6 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
-from custom_components.mvm.api.const import TOKEN_URL
 from custom_components.mvm.const import DOMAIN
 from custom_components.mvm.services import _echoed_value
 
