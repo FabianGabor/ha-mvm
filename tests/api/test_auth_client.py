@@ -216,3 +216,42 @@ def test_token_without_subject(subject: object) -> None:
     payload = base64.urlsafe_b64encode(json.dumps({"sub": subject}).encode())
     with pytest.raises(MvmParseError):
         _token_claims(f"x.{payload.decode().rstrip('=')}.y")
+
+
+async def test_new_refresh_token_survives_a_bad_access_token(
+    session, aioclient_mock
+) -> None:
+    aioclient_mock.post(
+        TOKEN_URL, json={**token_response(), "access_token": "not-a-jwt"}
+    )
+    stored: list[str] = []
+    with pytest.raises(MvmParseError):
+        await MvmAuth(session, "refresh-0", stored.append).async_access_token()
+    assert stored == ["refresh-1"]
+
+
+@pytest.mark.parametrize("broken", [{"access_token": None}, {"expires_in": "soon"}])
+async def test_new_refresh_token_survives_a_bad_answer(
+    session, aioclient_mock, broken
+) -> None:
+    aioclient_mock.post(TOKEN_URL, json={**token_response(), **broken})
+    stored: list[str] = []
+    auth = MvmAuth(session, "refresh-0", stored.append)
+    with pytest.raises(MvmParseError):
+        await auth.async_access_token()
+    assert stored == ["refresh-1"]
+    # The next refresh uses the replacement, not the invalidated token.
+    with pytest.raises(MvmParseError):
+        await auth.async_access_token()
+    assert aioclient_mock.mock_calls[-1][2]["refresh_token"] == "refresh-1"  # noqa: S105 - test value
+
+
+@pytest.mark.parametrize("body", [[], None, "token"])
+async def test_token_answer_that_is_not_an_object(
+    session, aioclient_mock, body
+) -> None:
+    aioclient_mock.post(TOKEN_URL, json=body)
+    stored: list[str] = []
+    with pytest.raises(MvmParseError):
+        await MvmAuth(session, "refresh-0", stored.append).async_access_token()
+    assert stored == []

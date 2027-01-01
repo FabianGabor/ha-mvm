@@ -135,6 +135,29 @@ def check_status(response: aiohttp.ClientResponse) -> None:
         raise MvmConnectionError(msg)
 
 
+def _parse_tokens(body: Any) -> Tokens:
+    try:
+        access_token = body["access_token"]
+        refresh_token = body["refresh_token"]
+        lifetime = int(body["expires_in"])
+    except (KeyError, TypeError, ValueError, OverflowError) as err:
+        msg = "MVM's token response lacks a token"
+        raise MvmParseError(msg) from err
+    if not all(
+        isinstance(token, str) and token for token in (access_token, refresh_token)
+    ):
+        msg = "MVM's token response holds an invalid token"
+        raise MvmParseError(msg)
+    subject, username = _token_claims(access_token)
+    return Tokens(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        expires_at=time.monotonic() + lifetime - _EXPIRY_MARGIN,
+        subject=subject,
+        username=username,
+    )
+
+
 class MvmAuth:
     """Keep a session of one account alive."""
 
@@ -222,29 +245,22 @@ class MvmAuth:
         return self._store(body)
 
     def _store(self, body: Any) -> Tokens:
-        try:
-            access_token = body["access_token"]
-            refresh_token = body["refresh_token"]
-            lifetime = int(body["expires_in"])
-        except (KeyError, TypeError, ValueError, OverflowError) as err:
-            msg = "MVM's token response lacks a token"
-            raise MvmParseError(msg) from err
-        if not all(
-            isinstance(token, str) and token for token in (access_token, refresh_token)
+        # MVM may have invalidated the old refresh token: keep the new one even if
+        # the rest of the answer turns out to be unusable.
+        replacement = body.get("refresh_token") if isinstance(body, dict) else None
+        if (
+            isinstance(replacement, str)
+            and replacement
+            and replacement != self._refresh_token
         ):
-            msg = "MVM's token response holds an invalid token"
-            raise MvmParseError(msg)
-        subject, username = _token_claims(access_token)
-        self._tokens = Tokens(
-            access_token=access_token,
-            refresh_token=refresh_token,
-            expires_at=time.monotonic() + lifetime - _EXPIRY_MARGIN,
-            subject=subject,
-            username=username,
-        )
-        if refresh_token != self._refresh_token:
-            self._refresh_token = refresh_token
+            self._refresh_token = replacement
             self._unsaved = True
+        # An unusable answer must not leave an older access token in use.
+        self._tokens = None
+        try:
+            self._tokens = _parse_tokens(body)
+        finally:
+            # After the tokens are kept, so that a failed save costs no refresh.
             self._save()
         return self._tokens
 
