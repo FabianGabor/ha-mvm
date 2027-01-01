@@ -35,6 +35,7 @@ async def async_get_config_entry_diagnostics(
                         "has_id": register.register_id is not None,
                         "dictatable": register.dictatable,
                         "has_reading": register.last_reading is not None,
+                        "tariff": data.tariffs.get(register.meter_serial),
                     }
                     for register in meter.registers
                 ],

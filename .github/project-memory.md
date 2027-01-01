@@ -18,3 +18,4 @@ The field names come from the app's data classes; the formats of amounts and dat
 - The API client becomes the package `aiomvm` (maintainer decision, 2027-01-01); since 2027-01-01 the integration depends on an exact version of it from PyPI.
 - Only residential (`LAKOSSAGI`) profiles, and the active one.
 - MVM lists one place several times when it has meters with different tariffs (same place ID, own dictation periods). Read them with `MvmData.meters_of`; never assume one `Meter` per place.
+- Reading names (`names.py`) come from the register type; the tariff (A1, H, ...) only from the explanation of an electricity invoice (`tariffs.py`, once per invoice, at most 6 requests per update). Meter data carries no tariff. The response format is taken from the app, check it on a real account.

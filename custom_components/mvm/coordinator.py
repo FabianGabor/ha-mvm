@@ -1,7 +1,7 @@
 """Download the data of one account."""
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -27,6 +27,7 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
+from .tariffs import Tariffs
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Iterable
@@ -46,6 +47,8 @@ class MvmData:
     meters: tuple[Meter, ...] | None
     invoices: Invoices | None
     errors: dict[str, str]
+    # Tariff by meter serial, where an invoice tells it.
+    tariffs: dict[str, str] = field(default_factory=dict)
 
     @property
     def places(self) -> dict[str, Place]:
@@ -159,6 +162,7 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = client
+        self._tariffs = Tariffs(client)
         self.account_device_id: str | None = None
         self._reported: dict[str, str] = {}
         # The client's selected profile is shared: one dictation at a time, and no
@@ -274,7 +278,9 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 translation_placeholders={"error": "; ".join(errors.values())},
             )
         self._log_changes(errors)
-        return MvmData(meters, invoices, errors)
+        tariffs, retry_after = await self._tariffs.async_find(meters, invoices)
+        self.rate_limited(retry_after)
+        return MvmData(meters, invoices, errors, tariffs)
 
     @staticmethod
     async def _async_part[T](

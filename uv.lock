@@ -169,14 +169,14 @@ wheels = [
 
 [[package]]
 name = "aiomvm"
-version = "2027.1.0b3"
+version = "2027.1.0b4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/65/f02989f7fa04d27e3913bf4de24592ce91c29b8fb4d34a5a1c7a0752ad8a/aiomvm-2027.1.0b3.tar.gz", hash = "sha256:877ca0f3f225c96177ce61f0224c8cac6b49d5d12622d7c17539ee4aad35dce7", size = 24632, upload-time = "2027-01-01T22:23:14.327Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e2/c3/d93746ef25c354891af5ee7e1ae4d63f333a55060f31230db22c9ffa1d6b/aiomvm-2027.1.0b4.tar.gz", hash = "sha256:e83f93071668b516fd42033d5c0b47081a73a702ccbc1cae50b062ce94c52470", size = 26046, upload-time = "2027-01-01T23:08:19.413Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/2c/778654573c23baf940042ec8cca3cfdc60ae1717b0efa9c1c893966c1037/aiomvm-2027.1.0b3-py3-none-any.whl", hash = "sha256:a0b8521eb96ee116598175e0c56e5d6224045f8c8b2eceece45d911b52363ad6", size = 16359, upload-time = "2027-01-01T22:23:13.606Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/02/9a48f9c8e2d5bf403539b3fcdc182acf33a8dcea43493dc917aa76e35a50/aiomvm-2027.1.0b4-py3-none-any.whl", hash = "sha256:1b1419948361afa0d84ae41f9ae3487962a3ba8dde17312396df5d62de4a17d1", size = 17001, upload-time = "2027-01-01T23:08:18.683Z" },
 ]
 
 [[package]]
@@ -954,7 +954,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "aiomvm", specifier = "==2027.1.0b3" },
+    { name = "aiomvm", specifier = "==2027.1.0b4" },
     { name = "homeassistant", specifier = "==2026.10.4" },
     { name = "mypy", specifier = "==2.5.0" },
     { name = "pytest-cov", specifier = "==7.1.0" },

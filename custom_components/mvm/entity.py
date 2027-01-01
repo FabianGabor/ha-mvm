@@ -113,14 +113,6 @@ class MvmRegisterEntity(MvmPlaceEntity):
         """Name the entity after the register."""
         super().__init__(coordinator, place_id, key, f"{register.key}_")
         self.register_key = register.key
-        self._attr_translation_placeholders = {
-            # MVM does not name or number every counter.
-            "register": register.register_name
-            or register.register_id
-            or register.register_type
-            or "-",
-            "serial": register.meter_serial,
-        }
 
     @property
     def register(self) -> Register | None:

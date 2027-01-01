@@ -92,8 +92,110 @@
       "annual_reading_end": {
         "name": "Éves leolvasás vége"
       },
-      "reading": {
-        "name": "{register} mérőállás ({serial})"
+      "reading_meter": {
+        "name": "Mérőállás{suffix}"
+      },
+      "reading_consumption": {
+        "name": "Fogyasztás{suffix}"
+      },
+      "reading_consumption_tariff": {
+        "name": "{tariff} fogyasztás{suffix}"
+      },
+      "reading_export": {
+        "name": "Betáplálás{suffix}"
+      },
+      "reading_export_tariff": {
+        "name": "{tariff} betáplálás{suffix}"
+      },
+      "reading_peak": {
+        "name": "Fogyasztás csúcsidőben{suffix}"
+      },
+      "reading_peak_tariff": {
+        "name": "{tariff} fogyasztás csúcsidőben{suffix}"
+      },
+      "reading_off_peak": {
+        "name": "Fogyasztás csúcsidőn kívül{suffix}"
+      },
+      "reading_off_peak_tariff": {
+        "name": "{tariff} fogyasztás csúcsidőn kívül{suffix}"
+      },
+      "reading_peak_export": {
+        "name": "Betáplálás csúcsidőben{suffix}"
+      },
+      "reading_peak_export_tariff": {
+        "name": "{tariff} betáplálás csúcsidőben{suffix}"
+      },
+      "reading_off_peak_export": {
+        "name": "Betáplálás csúcsidőn kívül{suffix}"
+      },
+      "reading_off_peak_export_tariff": {
+        "name": "{tariff} betáplálás csúcsidőn kívül{suffix}"
+      },
+      "reading_controlled": {
+        "name": "Vezérelt fogyasztás{suffix}"
+      },
+      "reading_controlled_tariff": {
+        "name": "{tariff} fogyasztás (vezérelt){suffix}"
+      },
+      "reading_summer": {
+        "name": "Fogyasztás nyáron{suffix}"
+      },
+      "reading_summer_tariff": {
+        "name": "{tariff} fogyasztás nyáron{suffix}"
+      },
+      "reading_winter": {
+        "name": "Fogyasztás télen{suffix}"
+      },
+      "reading_winter_tariff": {
+        "name": "{tariff} fogyasztás télen{suffix}"
+      },
+      "reading_producer_consumption": {
+        "name": "Termelői mérő fogyasztás{suffix}"
+      },
+      "reading_producer_consumption_tariff": {
+        "name": "{tariff} termelői mérő fogyasztás{suffix}"
+      },
+      "reading_producer_export": {
+        "name": "Termelői mérő betáplálás{suffix}"
+      },
+      "reading_producer_export_tariff": {
+        "name": "{tariff} termelői mérő betáplálás{suffix}"
+      },
+      "reading_inductive": {
+        "name": "Induktív meddő{suffix}"
+      },
+      "reading_inductive_tariff": {
+        "name": "{tariff} induktív meddő{suffix}"
+      },
+      "reading_capacitive": {
+        "name": "Kapacitív meddő{suffix}"
+      },
+      "reading_capacitive_tariff": {
+        "name": "{tariff} kapacitív meddő{suffix}"
+      },
+      "reading_inductive_export": {
+        "name": "Induktív meddő betáplálás{suffix}"
+      },
+      "reading_inductive_export_tariff": {
+        "name": "{tariff} induktív meddő betáplálás{suffix}"
+      },
+      "reading_capacitive_export": {
+        "name": "Kapacitív meddő betáplálás{suffix}"
+      },
+      "reading_capacitive_export_tariff": {
+        "name": "{tariff} kapacitív meddő betáplálás{suffix}"
+      },
+      "reading_prepaid": {
+        "name": "Előre fizetős mérőállás{suffix}"
+      },
+      "reading_prepaid_tariff": {
+        "name": "{tariff} előre fizetős mérőállás{suffix}"
+      },
+      "reading_other": {
+        "name": "{register}{suffix}"
+      },
+      "reading_other_tariff": {
+        "name": "{tariff} {register}{suffix}"
       }
     }
   },
