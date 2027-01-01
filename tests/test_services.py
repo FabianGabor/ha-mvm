@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
 
 import probatio as vol
@@ -262,7 +263,19 @@ async def test_finished_for_other_values_is_not_a_success(
     assert FINISH not in calls(mvm)
 
 
-@pytest.mark.parametrize("answer", [{"status": 500}, {"exc": TimeoutError}])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"status": 500},
+        {"status": 204},
+        {"exc": TimeoutError},
+        {"text": ""},
+        {"json": {}},
+        {"json": []},
+        {"json": {"valami": False}},
+        {"json": {"meroallasSztornozva": "false"}},
+    ],
+)
 async def test_unknown_outcome_is_told(hass, mvm, config_entry, frozen, answer) -> None:
     await setup(hass, config_entry)
     dictation(mvm)
@@ -280,6 +293,7 @@ async def test_unknown_outcome_is_told(hass, mvm, config_entry, frozen, answer) 
     with pytest.raises(HomeAssistantError) as error:
         await report(hass, {sensor(hass, "FH1_E100-1"): 12100}, confirm=True)
     assert error.value.translation_key == "unknown_outcome"
+    assert calls(mvm).count(FINISH) == 1
 
 
 async def test_dictations_of_a_place_do_not_overlap(
@@ -319,3 +333,25 @@ async def test_no_update_between_the_steps_of_a_dictation(
     urls = [str(call[1]) for call in mvm.mock_calls]
     # The profile is loaded again only after the reading was finished.
     assert urls.index(FINISH) < urls.index(PROFILES_URL)
+
+
+@pytest.mark.parametrize("change", ["meters_gone", "reloaded"])
+async def test_targets_are_resolved_again_after_waiting_for_an_update(
+    hass, mvm, config_entry, frozen, change
+) -> None:
+    await setup(hass, config_entry)
+    dictation(mvm)
+    coordinator = config_entry.runtime_data
+    readings = {sensor(hass, "FH1_E100-1"): 12100}
+    async with coordinator.client_lock:
+        task = asyncio.create_task(report(hass, readings, confirm=True))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        if change == "reloaded":
+            assert await hass.config_entries.async_reload(config_entry.entry_id)
+        else:
+            coordinator.data = replace(coordinator.data, meters=())
+    with pytest.raises(ServiceValidationError) as error:
+        await task
+    assert error.value.translation_key == "unknown_register"
+    assert calls(mvm) == []
