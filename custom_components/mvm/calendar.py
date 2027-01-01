@@ -27,10 +27,15 @@ _DUE = "Számla fizetési határideje"
 def events(data: MvmData) -> list[CalendarEvent]:
     """Return every known event, ordered by its start."""
     found = []
+    dictations = set()
     places = data.places
     for meter in data.meters or ():
         period = meter.dictation_period
         if period and period.start and period.end and period.start <= period.end:
+            # A place listed with several meters gets one event per period.
+            if (key := (meter.place.id, period.start, period.end)) in dictations:
+                continue
+            dictations.add(key)
             title = meter.place.name or meter.place.address or meter.place.id
             found.append(
                 CalendarEvent(

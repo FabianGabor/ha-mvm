@@ -14,7 +14,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import UnitOfEnergy, UnitOfVolume
 
 from .const import CURRENCY
-from .coordinator import MvmCoordinator, MvmData, next_due_date
+from .coordinator import MvmCoordinator, MvmData, next_due_date, relevant_period
 from .entity import (
     MvmEntity,
     MvmPlaceEntity,
@@ -124,17 +124,15 @@ def _period_date(
 
 
 def _dictation_period(data: MvmData, place_id: str) -> Period | None:
-    meter = data.meter(place_id)
-    return None if meter is None else meter.dictation_period
+    return relevant_period(m.dictation_period for m in data.meters_of(place_id))
 
 
 def _annual_period(data: MvmData, place_id: str) -> Period | None:
-    meter = data.meter(place_id)
-    return None if meter is None else meter.annual_reading_period
+    return relevant_period(m.annual_reading_period for m in data.meters_of(place_id))
 
 
 def _has_meter(data: MvmData, place_id: str | None) -> bool:
-    return place_id is not None and data.meter(place_id) is not None
+    return place_id is not None and bool(data.meters_of(place_id))
 
 
 def _money(key: str, **kwargs: Any) -> MvmSensorDescription:
