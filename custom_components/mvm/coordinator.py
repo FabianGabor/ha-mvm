@@ -150,7 +150,8 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 raise UpdateFailed(
                     translation_domain=DOMAIN,
                     translation_key="rate_limited",
-                    retry_after=wait,
+                    # HA truncates the time, which would schedule it too early.
+                    retry_after=wait + 1,
                 )
             return await self._async_download()
 

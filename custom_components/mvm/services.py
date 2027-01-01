@@ -188,27 +188,33 @@ async def _async_check_permission(call: ServiceCall) -> None:
 
 async def _async_report_reading(call: ServiceCall) -> ServiceResponse:
     await _async_check_permission(call)
-    coordinator = _resolve(call.hass, call.data[ATTR_READINGS])[0]
+    coordinator, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
     if coordinator.dictating:
         msg = "dictation_running"
         raise _invalid(msg)
     coordinator.dictating = True
     try:
-        return await _async_report_alone(call, coordinator)
+        return await _async_report_alone(call, coordinator, _target(meter, readings))
     finally:
         coordinator.dictating = False
 
 
+def _target(meter: Meter, readings: list[ReadingInput]) -> tuple[str, list[str]]:
+    return meter.place.id, [reading.register.key for reading in readings]
+
+
 async def _async_report_alone(
-    call: ServiceCall, coordinator: MvmCoordinator
+    call: ServiceCall,
+    coordinator: MvmCoordinator,
+    target: tuple[str, list[str]],
 ) -> ServiceResponse:
     try:
         # The refresh afterwards needs the lock too, so it stays outside.
         async with coordinator.client_lock:
             # An update or a reload may have finished while waiting for the lock.
             current, meter, readings = _resolve(call.hass, call.data[ATTR_READINGS])
-            # A renamed entity can belong to another account by now.
-            if current is not coordinator:
+            # A renamed entity can point to another meter or account by now.
+            if current is not coordinator or _target(meter, readings) != target:
                 msg = "unknown_register"
                 raise _invalid(msg, entity=", ".join(call.data[ATTR_READINGS]))
             # A failed update may have left another profile selected.

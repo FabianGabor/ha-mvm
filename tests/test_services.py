@@ -417,8 +417,9 @@ async def test_no_update_of_an_unloaded_entry_after_a_dictation(
     assert PROFILES_URL not in [str(call[1]) for call in mvm.mock_calls]
 
 
-async def test_target_of_another_account_after_waiting_is_refused(
-    hass, mvm, config_entry, frozen, monkeypatch
+@pytest.mark.parametrize("change", ["account", "register"])
+async def test_reassigned_target_after_waiting_is_refused(
+    hass, mvm, config_entry, frozen, monkeypatch, change
 ) -> None:
     await setup(hass, config_entry)
     dictation(mvm)
@@ -428,8 +429,13 @@ async def test_target_of_another_account_after_waiting_is_refused(
     def reassigned(*args: Any):
         coordinator, meter, readings = resolve(*args)
         results.append(coordinator)
-        # The second resolution finds the entity under another account.
-        return (object() if len(results) > 1 else coordinator), meter, readings
+        # The second resolution finds the entity under another account or register.
+        if len(results) > 1 and change == "account":
+            coordinator = object()
+        elif len(results) > 1:
+            other = replace(readings[0].register, meter_serial="E999")
+            readings = [replace(readings[0], register=other)]
+        return coordinator, meter, readings
 
     monkeypatch.setattr(services, "_resolve", reassigned)
     with pytest.raises(ServiceValidationError) as error:
