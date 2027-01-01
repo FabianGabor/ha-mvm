@@ -417,7 +417,7 @@ async def test_no_update_of_an_unloaded_entry_after_a_dictation(
     assert PROFILES_URL not in [str(call[1]) for call in mvm.mock_calls]
 
 
-@pytest.mark.parametrize("change", ["account", "register"])
+@pytest.mark.parametrize("change", ["account", "register", "value"])
 async def test_reassigned_target_after_waiting_is_refused(
     hass, mvm, config_entry, frozen, monkeypatch, change
 ) -> None:
@@ -432,6 +432,9 @@ async def test_reassigned_target_after_waiting_is_refused(
         # The second resolution finds the entity under another account or register.
         if len(results) > 1 and change == "account":
             coordinator = object()
+        elif len(results) > 1 and change == "value":
+            # Swapped entity IDs give a register the other one's value.
+            readings = [replace(readings[0], value=readings[0].value + 1)]
         elif len(results) > 1:
             other = replace(readings[0].register, meter_serial="E999")
             readings = [replace(readings[0], register=other)]

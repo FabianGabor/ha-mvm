@@ -199,14 +199,17 @@ async def _async_report_reading(call: ServiceCall) -> ServiceResponse:
         coordinator.dictating = False
 
 
-def _target(meter: Meter, readings: list[ReadingInput]) -> tuple[str, list[str]]:
-    return meter.place.id, [reading.register.key for reading in readings]
+def _target(
+    meter: Meter, readings: list[ReadingInput]
+) -> tuple[str, list[tuple[str, int]]]:
+    """Return which value goes to which register, in a stable order."""
+    return meter.place.id, sorted((r.register.key, r.value) for r in readings)
 
 
 async def _async_report_alone(
     call: ServiceCall,
     coordinator: MvmCoordinator,
-    target: tuple[str, list[str]],
+    target: tuple[str, list[tuple[str, int]]],
 ) -> ServiceResponse:
     try:
         # The refresh afterwards needs the lock too, so it stays outside.
