@@ -1,0 +1,312 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Log in to your MVM Next account",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome, Edge or Firefox open a new tab, press F12 and select the Network tab.\n2. Type `auth` into the filter box.\n3. Don't click the link (it opens another tab): right-click [MVM login]({url}), copy the link address, open it in this same tab and log in.\n4. The page seems to stay where it is. Click the request starting with `authenticate?` with status 302 (if you were already logged in, the one starting with `auth?`). Firefox may show `NS_ERROR_UNKNOWN_PROTOCOL` in the list, with the 302 in the details. That is expected.\n5. On the Headers tab, under Response Headers, copy the value of `Location`. It starts with `omniapp://login?`\n6. Paste it here within a minute. If it has expired, open the link again and copy the new value.",
+        "data": {
+          "redirect_url": "Value of the Location header"
+        },
+        "data_description": {
+          "redirect_url": "The address starting with omniapp://login, copied from the Location header of the 302 response on the Network tab."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in again",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome, Edge or Firefox open a new tab, press F12 and select the Network tab.\n2. Type `auth` into the filter box.\n3. Don't click the link (it opens another tab): right-click [MVM login]({url}), copy the link address, open it in this same tab and log in.\n4. The page seems to stay where it is. Click the request starting with `authenticate?` with status 302 (if you were already logged in, the one starting with `auth?`). Firefox may show `NS_ERROR_UNKNOWN_PROTOCOL` in the list, with the 302 in the details. That is expected.\n5. On the Headers tab, under Response Headers, copy the value of `Location`. It starts with `omniapp://login?`\n6. Paste it here within a minute. If it has expired, open the link again and copy the new value.",
+        "data": {
+          "redirect_url": "Value of the Location header"
+        },
+        "data_description": {
+          "redirect_url": "The address starting with omniapp://login, copied from the Location header of the 302 response on the Network tab."
+        }
+      },
+      "reconfigure": {
+        "title": "Log in again",
+        "description": "MVM protects the login with reCAPTCHA, so log in with your own browser. Your password never reaches Home Assistant.\n\n1. In desktop Chrome, Edge or Firefox open a new tab, press F12 and select the Network tab.\n2. Type `auth` into the filter box.\n3. Don't click the link (it opens another tab): right-click [MVM login]({url}), copy the link address, open it in this same tab and log in.\n4. The page seems to stay where it is. Click the request starting with `authenticate?` with status 302 (if you were already logged in, the one starting with `auth?`). Firefox may show `NS_ERROR_UNKNOWN_PROTOCOL` in the list, with the 302 in the details. That is expected.\n5. On the Headers tab, under Response Headers, copy the value of `Location`. It starts with `omniapp://login?`\n6. Paste it here within a minute. If it has expired, open the link again and copy the new value.",
+        "data": {
+          "redirect_url": "Value of the Location header"
+        },
+        "data_description": {
+          "redirect_url": "The address starting with omniapp://login, copied from the Location header of the 302 response on the Network tab."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "This holds no omniapp://login address of this login.",
+      "code_expired": "The code expired or was already used. Open the link again and copy the new value.",
+      "cannot_connect": "MVM's server cannot be reached.",
+      "unknown": "Unexpected error, see the log."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Logged in again.",
+      "wrong_account": "Log in with the same account.",
+      "reconfigure_successful": "Reconfigured successfully."
+    }
+  },
+  "device": {
+    "account": {
+      "name": "MVM account"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "dictation_open": {
+        "name": "Dictation open"
+      },
+      "overdue": {
+        "name": "Overdue payment"
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendar"
+      }
+    },
+    "sensor": {
+      "amount_due": {
+        "name": "Amount due"
+      },
+      "next_due_date": {
+        "name": "Next due date"
+      },
+      "open_invoices": {
+        "name": "Open invoices"
+      },
+      "account_balance": {
+        "name": "Account balance"
+      },
+      "latest_invoice": {
+        "name": "Latest invoice"
+      },
+      "dictation_start": {
+        "name": "Dictation period start"
+      },
+      "dictation_end": {
+        "name": "Dictation period end"
+      },
+      "annual_reading_start": {
+        "name": "Annual reading start"
+      },
+      "annual_reading_end": {
+        "name": "Annual reading end"
+      },
+      "reading_meter": {
+        "name": "Meter reading{suffix}"
+      },
+      "reading_consumption": {
+        "name": "Consumption{suffix}"
+      },
+      "reading_consumption_tariff": {
+        "name": "{tariff} consumption{suffix}"
+      },
+      "reading_export": {
+        "name": "Export{suffix}"
+      },
+      "reading_export_tariff": {
+        "name": "{tariff} export{suffix}"
+      },
+      "reading_peak": {
+        "name": "Peak consumption{suffix}"
+      },
+      "reading_peak_tariff": {
+        "name": "{tariff} peak consumption{suffix}"
+      },
+      "reading_off_peak": {
+        "name": "Off-peak consumption{suffix}"
+      },
+      "reading_off_peak_tariff": {
+        "name": "{tariff} off-peak consumption{suffix}"
+      },
+      "reading_peak_export": {
+        "name": "Peak export{suffix}"
+      },
+      "reading_peak_export_tariff": {
+        "name": "{tariff} peak export{suffix}"
+      },
+      "reading_off_peak_export": {
+        "name": "Off-peak export{suffix}"
+      },
+      "reading_off_peak_export_tariff": {
+        "name": "{tariff} off-peak export{suffix}"
+      },
+      "reading_controlled": {
+        "name": "Controlled consumption{suffix}"
+      },
+      "reading_controlled_tariff": {
+        "name": "{tariff} controlled consumption{suffix}"
+      },
+      "reading_summer": {
+        "name": "Summer consumption{suffix}"
+      },
+      "reading_summer_tariff": {
+        "name": "{tariff} summer consumption{suffix}"
+      },
+      "reading_winter": {
+        "name": "Winter consumption{suffix}"
+      },
+      "reading_winter_tariff": {
+        "name": "{tariff} winter consumption{suffix}"
+      },
+      "reading_producer_consumption": {
+        "name": "Producer meter consumption{suffix}"
+      },
+      "reading_producer_consumption_tariff": {
+        "name": "{tariff} producer meter consumption{suffix}"
+      },
+      "reading_producer_export": {
+        "name": "Producer meter export{suffix}"
+      },
+      "reading_producer_export_tariff": {
+        "name": "{tariff} producer meter export{suffix}"
+      },
+      "reading_inductive": {
+        "name": "Inductive reactive energy{suffix}"
+      },
+      "reading_inductive_tariff": {
+        "name": "{tariff} inductive reactive energy{suffix}"
+      },
+      "reading_capacitive": {
+        "name": "Capacitive reactive energy{suffix}"
+      },
+      "reading_capacitive_tariff": {
+        "name": "{tariff} capacitive reactive energy{suffix}"
+      },
+      "reading_inductive_export": {
+        "name": "Inductive reactive export{suffix}"
+      },
+      "reading_inductive_export_tariff": {
+        "name": "{tariff} inductive reactive export{suffix}"
+      },
+      "reading_capacitive_export": {
+        "name": "Capacitive reactive export{suffix}"
+      },
+      "reading_capacitive_export_tariff": {
+        "name": "{tariff} capacitive reactive export{suffix}"
+      },
+      "reading_prepaid": {
+        "name": "Prepaid meter reading{suffix}"
+      },
+      "reading_prepaid_tariff": {
+        "name": "{tariff} prepaid meter reading{suffix}"
+      },
+      "reading_other": {
+        "name": "{register}{suffix}"
+      },
+      "reading_other_tariff": {
+        "name": "{tariff} {register}{suffix}"
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "The MVM session expired, log in again."
+    },
+    "rate_limited": {
+      "message": "MVM refuses requests for a while."
+    },
+    "update_failed": {
+      "message": "Downloading the data of MVM failed: {error}"
+    },
+    "unknown_register": {
+      "message": "Not an MVM reading sensor: {entity}"
+    },
+    "different_meters": {
+      "message": "One call can only take the meters that MVM lists together. Report the others in a separate call."
+    },
+    "different_places": {
+      "message": "Readings of only one consumption place can be dictated at a time."
+    },
+    "dictation_closed": {
+      "message": "A reading of this meter cannot be dictated now."
+    },
+    "not_dictatable": {
+      "message": "This register cannot be dictated: {register}"
+    },
+    "unusual_value": {
+      "message": "MVM finds the value unusual. Check it, and if it is right, allow unusual values."
+    },
+    "no_session": {
+      "message": "MVM did not start the dictation."
+    },
+    "dictation_failed": {
+      "message": "Dictation failed, check on MVM's website: {error}"
+    },
+    "mismatched_answer": {
+      "message": "MVM's answer is about other readings than the submitted ones, so nothing was recorded."
+    },
+    "unverified_record": {
+      "message": "MVM reports the dictation as finished, but its answer does not match the submitted readings. Check at MVM before submitting again."
+    },
+    "unknown_outcome": {
+      "message": "It is unknown whether MVM recorded the reading. Check at MVM before submitting again."
+    },
+    "dictation_running": {
+      "message": "A dictation is already running, wait until it ends."
+    },
+    "stale_data": {
+      "message": "The last update failed. Dictation works again after a successful update."
+    },
+    "recently_sent": {
+      "message": "These values were just sent and may have been recorded. Check on MVM, or try again in 10 minutes."
+    }
+  },
+  "services": {
+    "report_reading": {
+      "name": "Report meter reading",
+      "description": "Checks the meter reading and, once confirmed, sends it to MVM.",
+      "fields": {
+        "readings": {
+          "name": "Readings",
+          "description": "Pairs of reading sensor and value, of one consumption place."
+        },
+        "confirm": {
+          "name": "Send",
+          "description": "When off, the values are only checked and nothing is recorded."
+        },
+        "allow_unusual": {
+          "name": "Allow unusual value",
+          "description": "Sends even if MVM finds the value unusual."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Set a tariff",
+        "description": "MVM does not say which tariff a meter has. The integration tries to match them by dates; you can override that here.",
+        "data": {
+          "meter": "Meter"
+        },
+        "data_description": {
+          "meter": "The meter with its place, serial number and current tariff."
+        }
+      },
+      "tariff": {
+        "title": "Tariff",
+        "description": "The tariff of the meter with serial number {serial}.",
+        "data": {
+          "tariff": "Tariff"
+        },
+        "data_description": {
+          "tariff": "Choose from the tariffs on your invoices."
+        }
+      }
+    },
+    "abort": {
+      "not_loaded": "The integration is not loaded now.",
+      "no_tariffs": "There is no electricity meter or tariff read from the invoices yet.",
+      "busy": "The integration cannot be reloaded now (a dictation, or MVM asked to wait). Try again a little later."
+    }
+  },
+  "selector": {
+    "tariff": {
+      "options": {
+        "automatic": "Automatic",
+        "none": "Do not show"
+      }
+    }
+  }
+}
