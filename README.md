@@ -18,7 +18,7 @@
 - ⚡ **Mérőállások:** minden villany- és gázmérő utolsó ismert állása, érthető névvel (pl. „A1 fogyasztás”, „H fogyasztás télen”).
 - 📅 **Naptár:** a diktálási időszakok és a fizetési határidők egy Home Assistant naptárban.
 - 🔔 **Diktálási emlékeztető:** „diktálás lehetséges” jelzés, az időszak kezdete és vége, az éves leolvasás időszaka (ez utóbbi alapból kikapcsolva).
-- 📈 **Előzmények:** a számlák és a mérőállások változása követhető a Home Assistant előzményeiben.
+- 📈 **Előzmények:** a mérőállások változása hosszú távon is követhető a Home Assistant statisztikáiban.
 - ✍️ **Diktálás Home Assistantból** (*csak a béta kiadásban*): [a mérőállás beküldése](#mérőállás-diktálása-béta) egy művelettel, akár saját mérőből olvasott értékkel.
 - 🔒 **A jelszavad nálad marad:** a saját böngésződben lépsz be, az integráció a jelszót nem látja.
 
