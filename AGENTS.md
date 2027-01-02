@@ -5,7 +5,7 @@ MVM integration for Home Assistant (HACS custom integration, domain `mvm`): invo
 ## Layout
 
 - The API client is the PyPI package [aiomvm](https://github.com/FabianGabor/aiomvm). Change the API there and release it first, then raise the exact version in `manifest.json` and `pyproject.toml` together.
-- `coordinator.py` downloads every 6 hours, `entity.py` holds the entity bases, `sensor.py`, `binary_sensor.py` and `calendar.py` the platforms, `services.py` the dictation action (switched off by `DICTATION_ENABLED`), `diagnostics.py` an explicit allowlist.
+- `coordinator.py` downloads every 6 hours, `entity.py` holds the entity bases, `sensor.py`, `binary_sensor.py` and `calendar.py` the platforms, `services.py` the dictation action (offered by beta releases only, `dictation_offered`), `diagnostics.py` an explicit allowlist.
 
 ## Checks before committing
 
