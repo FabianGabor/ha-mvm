@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 import pytest
+from aiomvm import BillingData
 from aiomvm.const import TOKEN_URL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -24,6 +25,7 @@ from .conftest import (
     BILLING_URL,
     INVOICES_URL,
     METERS_URL,
+    PDF_URL,
     PROFILES_URL,
     SUBJECT,
     invoices_payload,
@@ -126,6 +128,7 @@ def answers(
     invoices: dict,
     token: dict | None = None,
     billing: dict | None = None,
+    pdf: dict | None = None,
 ) -> None:
     mock.clear_requests()
     mock.post(TOKEN_URL, **(token or {"json": token_response()}))
@@ -133,6 +136,7 @@ def answers(
     mock.post(METERS_URL, **meters)
     mock.get(INVOICES_URL, **invoices)
     mock.get(BILLING_URL, **(billing or {"json": {}}))
+    mock.post(PDF_URL, **(pdf or {"status": 404}))
 
 
 async def test_one_part_fails(
@@ -301,3 +305,23 @@ async def test_latest_invoice_needs_the_due_dates(
     )
     await setup(hass, config_entry)
     assert state(hass, "sensor", "FH1_latest_invoice") == expected
+
+
+async def test_tariff_from_the_invoice_pdf(
+    hass, aioclient_mock, config_entry, frozen, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        "custom_components.mvm.tariffs.parse_invoice_pdf",
+        lambda *_: BillingData(("E100",), ()),
+    )
+    answers(
+        aioclient_mock,
+        meters={"json": meters_payload()},
+        invoices={"json": invoices_payload()},
+        billing={"json": {"partnerAdatok": {"tarifaList": ['ESZ "A1"']}}},
+        pdf={"content": b"%PDF-1.4"},
+    )
+    await setup(hass, config_entry)
+    assert config_entry.runtime_data.data.tariffs == {"E100": 'ESZ "A1"'}
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert diagnostics["tariffs"]["pdfs"] == [{"matching_meters": 1, "tariffs": []}]

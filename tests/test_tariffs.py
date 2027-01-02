@@ -1,7 +1,6 @@
 """The tariffs from the explanations of the invoices."""
 
 import asyncio
-from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -11,7 +10,6 @@ from aiomvm import (
     Invoice,
     Invoices,
     Meter,
-    MeterReading,
     MvmAuthError,
     MvmConnectionError,
     MvmParseError,
@@ -80,12 +78,24 @@ def invoices(
 
 
 class Client:
-    """Answer the billing data of the invoices."""
+    """Answer the billing data and the PDF of the invoices."""
 
-    def __init__(self, answers: dict[str, Any]) -> None:
+    def __init__(
+        self, answers: dict[str, Any], pdfs: dict[str, Any] | None = None
+    ) -> None:
         """Answer with the given values."""
         self.answers = answers
         self.asked: list[str] = []
+        # The meters that each PDF names, or the error of the download.
+        self.pdfs = pdfs or {}
+        self.downloaded: list[str] = []
+
+    async def async_get_invoice_pdf(self, number: str) -> bytes:
+        """Remember the question; the bytes only name the invoice."""
+        self.downloaded.append(number)
+        if isinstance(error := self.pdfs.get(number), Exception):
+            raise error
+        return number.encode()
 
     async def async_get_billing_data(self, number: str) -> BillingData:
         """Remember the question."""
@@ -232,11 +242,10 @@ async def test_report_holds_no_serials_or_numbers() -> None:
         "electricity_meters": 2,
         "invoice_meter_numbers": {"named": 0, "matching": 0},
         "invoice_fields": [],
-        "billing_period_formats": [],
-        "matched_by_date": 0,
+        "pdfs": [None],
         "asked": 2,
         "unreadable": 1,
-        "errors": ["refused"],
+        "errors": ["The invoice PDF cannot be read", "refused"],
         "answers": [
             {
                 "meters": 2,
@@ -499,164 +508,107 @@ async def test_long_name_with_a_short_code_counts() -> None:
     assert (await finder(client).async_find(METERS, bills))[0] == {"E1": name}
 
 
-def read_meter(serial: str, read_on: date | None, place: str = "FH1") -> Meter:
-    found = meter(place, Utility.ELECTRICITY, serial)
-    reading = None if read_on is None else MeterReading(1, read_on, None)
-    registers = tuple(replace(r, last_reading=reading) for r in found.registers)
-    return replace(found, registers=registers)
+@pytest.fixture
+def pdf_reader(monkeypatch):
+    """Read the fake PDFs of a client."""
+
+    def use(client: Client, tariffs: tuple[str, ...] = ()) -> Client:
+        def read(data: bytes, serials: set[str]) -> BillingData:
+            named = client.pdfs.get(data.decode(), "")
+            if named == "broken":
+                raise MvmParseError(named)
+            found = tuple(s for s in named.split() if s in serials)
+            return BillingData(found, tariffs)
+
+        monkeypatch.setattr(tariffs_module, "parse_invoice_pdf", read)
+        return client
+
+    return use
 
 
-def dated(*items: tuple[str, int, str]) -> Invoices:
-    """Invoices as number, due day and billing period."""
-    return invoices(
-        *((number, day, "FH1") for number, day, _ in items),
-        periods={number: period for number, _, period in items},
-    )
+NEWEST = (("a", 9, "FH1"), ("h", 8, "FH1"), ("a-old", 7, "FH1"), ("h-old", 6, "FH1"))
 
 
-TWO_READ = (
-    read_meter("E1", date(2026, 11, 30)),
-    read_meter("E2", date(2026, 11, 22)),
-)
-NOVEMBER = (
-    ("a", 22, "2026.11.01-2026.11.30"),
-    ("h", 15, "2026. 11. 02. - 2026. 11. 22."),
-    ("a-old", 10, "2026.10.01-2026.10.31"),
-    ("h-old", 5, "2026.10.02-2026.11.01"),
-)
-NAMES = {"a": "A1", "h": "H", "a-old": "A1", "h-old": "H"}
+def nameless(pdfs: dict[str, Any]) -> Client:
+    names = {"a": "A1", "h": "H", "a-old": "A1", "h-old": "H"}
+    return Client({n: billing("", t) for n, t in names.items()}, pdfs)
 
 
-def nameless() -> Client:
-    return Client({number: billing("", name) for number, name in NAMES.items()})
-
-
-async def test_tariffs_are_matched_by_the_dates_of_the_readings() -> None:
-    tariffs = finder(nameless())
-    assert (await tariffs.async_find(TWO_READ, dated(*NOVEMBER)))[0] == {
+async def test_the_pdf_names_the_meter(pdf_reader) -> None:
+    client = pdf_reader(nameless({"a": "E1", "h": "E2"}))
+    store = Store()
+    tariffs = finder(client, store)
+    bills = invoices(*NEWEST)
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}
+    # Older invoices are not needed once every meter is known.
+    assert client.downloaded == ["a", "h"]
+    assert tariffs.report()["pdfs"] == [
+        {"matching_meters": 1, "tariffs": []},
+        {"matching_meters": 1, "tariffs": []},
+    ]
+    # An invoice is downloaded once; the match survives a restart with no PDFs.
+    await tariffs.async_find(METERS, bills)
+    assert client.downloaded == ["a", "h"]
+    failing = pdf_reader(nameless({"a": MvmConnectionError("down")}))
+    assert (await finder(failing, store).async_find(METERS, bills))[0] == {
         "E1": "A1",
         "E2": "H",
     }
-    report = tariffs.report()
-    assert report["matched_by_date"] == 2
-    assert report["billing_period_formats"] == [
-        "9999. 99. 99. - 9999. 99. 99.",
-        "9999.99.99-9999.99.99",
-    ]
-    assert tariffs.choices() == ["A1", "H"]
 
 
-async def test_one_matching_meter_alone_proves_nothing() -> None:
-    # The first meter was read on the last day of the other one's older invoice.
-    meters = (
-        read_meter("E1", date(2026, 11, 1)),
-        read_meter("E2", date(2026, 10, 14)),
+async def test_no_download_if_the_explanation_names_the_meter(pdf_reader) -> None:
+    client = pdf_reader(Client({"a": billing("E1 E2", "A1")}))
+    await finder(client).async_find(METERS, invoices(("a", 1, "FH1")))
+    assert client.downloaded == []
+
+
+async def test_pdf_alone_if_the_explanation_cannot_be_read(pdf_reader) -> None:
+    client = pdf_reader(
+        Client({"a": MvmRejectedError("no")}, {"a": "E1"}), tariffs=("A1",)
     )
-    bills = dated(*NOVEMBER[2:])
-    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+    tariffs = finder(client)
+    assert (await tariffs.async_find(METERS, invoices(("a", 1, "FH1"))))[0] == {
+        "E1": "A1"
+    }
+    assert tariffs.choices() == ["A1"]
 
 
-async def test_only_the_newest_invoice_of_a_tariff_counts() -> None:
-    meters = (
-        read_meter("E1", date(2026, 10, 31)),
-        read_meter("E2", date(2026, 11, 22)),
-    )
-    assert (await finder(nameless()).async_find(meters, dated(*NOVEMBER)))[0] == {}
+@pytest.mark.parametrize("bad", ["broken", MvmRejectedError("no"), "OTHER"])
+async def test_a_useless_pdf_is_not_downloaded_again(pdf_reader, bad) -> None:
+    client = pdf_reader(nameless({"a": bad, "a-old": "E1"}))
+    tariffs = finder(client)
+    bills = invoices(("a", 9, "FH1"), ("a-old", 1, "FH1"))
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1"}
+    await tariffs.async_find(METERS, bills)
+    assert client.downloaded == ["a", "a-old"]
+    assert "OTHER" not in str(tariffs.report())
 
 
 @pytest.mark.parametrize(
-    ("period", "read_on"),
-    [
-        ("2026.11.", date(2026, 11, 30)),
-        (None, date(2026, 11, 30)),
-        ("2026.11.01-2026.11.31", date(2026, 11, 30)),
-        ("2026.11.01-2026.11.30", None),
-    ],
+    ("error", "retry"),
+    [(MvmConnectionError("down"), None), (MvmRateLimitError(90), 90)],
 )
-async def test_no_match_without_both_dates(period, read_on) -> None:
-    bills = invoices(("a", 1, "FH1"), periods={"a": period})
-    meters = (read_meter("E1", read_on),)
-    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+async def test_failed_download_is_tried_again(pdf_reader, error, retry) -> None:
+    client = pdf_reader(nameless({"a": error, "h": "E2"}))
+    tariffs = finder(client)
+    bills = invoices(*NEWEST)
+    assert await tariffs.async_find(METERS, bills) == ({}, retry)
+    assert client.downloaded == ["a"]
+    client.pdfs["a"] = "E1"
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}
 
 
-async def test_same_day_and_different_tariffs_match_nothing() -> None:
-    day = date(2026, 11, 30)
-    meters = (read_meter("E1", day), read_meter("E2", day))
-    period = "2026.11.01-2026.11.30"
-    bills = dated(("a", 2, period), ("h", 1, period))
-    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+@pytest.mark.parametrize("error", [MvmAuthError("no"), MvmConnectionError("down")])
+async def test_unexplained_invoice_pdf_does_not_block(pdf_reader, error) -> None:
+    client = pdf_reader(nameless({"a": error, "h": "E2"}))
+    bills = invoices(("a", 9, "FH1"), ("h", 1, "FH1"), available=False)
+    assert (await finder(client).async_find(METERS, bills))[0] == {"E2": "H"}
 
 
-async def test_a_match_is_kept_when_the_dates_move_on() -> None:
-    store = Store()
-    tariffs = finder(nameless(), store)
-    await tariffs.async_find(TWO_READ, dated(*NOVEMBER))
-    later = (read_meter("E1", date(2026, 12, 31)), TWO_READ[1])
-    assert (await tariffs.async_find(later, dated(*NOVEMBER)))[0] == {
-        "E1": "A1",
-        "E2": "H",
-    }
-
-
-async def test_same_day_and_one_tariff_matches_nothing() -> None:
-    day = date(2026, 11, 30)
-    meters = (read_meter("E1", day), read_meter("E2", day))
-    bills = dated(("a", 1, "2026.11.01-2026.11.30"))
-    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
-
-
-async def test_no_date_match_beside_a_serial_match() -> None:
-    client = Client({"a": billing("E2", "A1"), "a-old": billing("", "A1")})
-    meters = (read_meter("E1", date(2026, 10, 31)), TWO_READ[1])
-    bills = dated(NOVEMBER[0], NOVEMBER[2])
-    assert (await finder(client).async_find(meters, bills))[0] == {"E2": "A1"}
-
-
-async def test_places_are_matched_apart() -> None:
-    # The invoices of the other place end on the days of each other's readings.
-    meters = (
-        read_meter("E1", date(2026, 11, 22)),
-        read_meter("E2", date(2026, 11, 30), "FH3"),
-    )
-    bills = invoices(
-        ("a", 9, "FH1"),
-        ("h", 8, "FH3"),
-        periods={"a": NOVEMBER[0][2], "h": NOVEMBER[1][2]},
-    )
-    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
-
-
-async def test_no_date_match_while_invoices_are_unread(monkeypatch) -> None:
-    monkeypatch.setattr(tariffs_module, "_REQUESTS_PER_UPDATE", 3)
-    tariffs = finder(nameless())
-    assert (await tariffs.async_find(TWO_READ, dated(*NOVEMBER)))[0] == {}
-    found = (await tariffs.async_find(TWO_READ, dated(*NOVEMBER)))[0]
-    assert found == {"E1": "A1", "E2": "H"}
-
-
-async def test_period_format_hides_letters_and_digits() -> None:
-    bills = invoices(("a", 1, "FH1"), periods={"a": "Kovács J. utca 12."})
-    tariffs = finder(nameless())
-    await tariffs.async_find(TWO_READ, bills)
-    assert tariffs.report()["billing_period_formats"] == ["aaaaaa a. aaaa 99."]
-
-
-async def test_a_match_survives_a_restart_before_the_next_invoice() -> None:
-    store = Store()
-    await finder(nameless(), store).async_find(TWO_READ, dated(*NOVEMBER))
-    # Both meters have a newer reading, and no invoice ends on those days yet.
-    later = (
-        read_meter("E1", date(2026, 12, 31)),
-        read_meter("E2", date(2026, 12, 22)),
-    )
-    restarted = finder(nameless(), store)
-    assert (await restarted.async_find(later, dated(*NOVEMBER)))[0] == {
-        "E1": "A1",
-        "E2": "H",
-    }
-    assert restarted.report()["matched_by_date"] == 0
-    # Nor does it matter if the invoices cannot be read at all then.
-    assert (await finder(nameless(), store).async_find(later, None))[0] == {
-        "E1": "A1",
-        "E2": "H",
-    }
+async def test_downloads_are_capped(pdf_reader, monkeypatch) -> None:
+    monkeypatch.setattr(tariffs_module, "_PDFS_PER_UPDATE", 1)
+    client = pdf_reader(nameless({"a": "E1", "h": "E2"}))
+    tariffs = finder(client)
+    bills = invoices(*NEWEST)
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1"}
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}

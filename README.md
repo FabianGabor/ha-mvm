@@ -31,7 +31,7 @@ A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?
 
 ## Beállítások
 
-Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz tartoznak. Az integráció akkor párosítja őket, ha egy felhasználási hely minden villanymérőjének utolsó leolvasása egyértelműen egy-egy külön tarifa legutóbbi számlájának utolsó napjára esik; addig a mérőállás nevében a gyári szám vége áll. Az integráció **Beállítás** gombjával mérőnként kézzel is megadhatod a tarifát (`Mérő`, majd `Tarifa`): az `Automatikus` a párosításra hagyja, a `Ne jelenjen meg` elrejti.
+Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz tartoznak. Az integráció a villanyszámla PDF-jéből olvassa ki, melyik mérőre szól (ehhez letölti a legfrissebb számlákat, de nem tárolja őket); ha ez nem sikerül, a mérőállás nevében a gyári szám vége áll. Az integráció **Beállítás** gombjával mérőnként kézzel is megadhatod a tarifát (`Mérő`, majd `Tarifa`): az `Automatikus` a párosításra hagyja, a `Ne jelenjen meg` elrejti.
 
 ## Adatfrissítés
 
