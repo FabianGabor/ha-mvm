@@ -1,5 +1,6 @@
 """Plain names for the registers of meters."""
 
+import re
 from collections import Counter
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -38,6 +39,16 @@ _KINDS = {
     "ELMU_KAPACITIV_BETAPLALT": "capacitive_export",
     "ELORE_FIZETOS": "prepaid",
 }
+
+
+# MVM's tariff names are like `ESZ "A1" Lakosság`; the quoted code is enough.
+_QUOTED = re.compile(r"[\"„“]\s*([^\"„“”]*[^\"„“”\s])\s*[\"“”]")
+
+
+def short_tariff(tariff: str) -> str:
+    """Return the quoted code of a tariff's name, or the name as it is."""
+    codes = _QUOTED.findall(tariff)
+    return str(codes[0]) if len(codes) == 1 else tariff
 
 
 class ReadingName(NamedTuple):
@@ -99,6 +110,8 @@ def _parts(
     if utility is Utility.GAS and kind in (None, "consumption"):
         return "meter", None, None
     tariff = tariffs.get(register.meter_serial)
+    if tariff is not None:
+        tariff = short_tariff(tariff)
     if kind is not None:
         return kind, tariff, None
     # MVM does not name or number every counter.
