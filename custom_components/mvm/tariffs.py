@@ -17,6 +17,7 @@ from aiomvm import (
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, LOGGER
+from .names import short_tariff
 
 if TYPE_CHECKING:
     from aiomvm import BillingData, Invoice, Invoices, Meter, MvmClient
@@ -205,7 +206,10 @@ class Tariffs:
             new = wanted.intersection(_billed_meters(invoice, billing)) - billed
             billed |= new
             tariff = billing.tariffs[0]
-            if len(billing.tariffs) == 1 and len(tariff) <= _MAX_TARIFF_LENGTH:
+            if (
+                len(billing.tariffs) == 1
+                and len(short_tariff(tariff)) <= _MAX_TARIFF_LENGTH
+            ):
                 known.update(dict.fromkeys(new, tariff))
             else:
                 for serial in new:

@@ -482,3 +482,10 @@ async def test_no_tariff_without_a_known_meter(meters) -> None:
     report = tariffs.report()
     assert report["invoice_meter_numbers"]["matching"] == 0
     assert "OTHER" not in str(report)
+
+
+async def test_long_name_with_a_short_code_counts() -> None:
+    name = 'Egyetemes szolgáltatás "A2" lakossági fogyasztók'
+    client = Client({"1": billing("E1", name)})
+    bills = invoices(("1", 1, "FH1"))
+    assert (await finder(client).async_find(METERS, bills))[0] == {"E1": name}
