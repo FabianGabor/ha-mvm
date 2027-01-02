@@ -694,3 +694,7 @@ async def test_pdf_download_that_hangs_counts_as_a_failure(
     for _ in range(3):
         found = (await tariffs.async_find(METERS, bills))[0]
     assert found == {"E2": "H"}
+
+
+def test_two_hanging_pdfs_both_count_before_the_update_is_cancelled() -> None:
+    assert 2 * tariffs_module._SECONDS_PER_PDF < tariffs_module._SECONDS_PER_UPDATE

@@ -30,9 +30,9 @@ _REQUESTS_PER_UPDATE = 6
 _PDFS_PER_UPDATE = 4
 _PDF_ATTEMPTS = 3
 _SECONDS_PER_UPDATE = 30
-# Below the limits of the request and of the update, so that a download which
-# hangs counts as a failure before either of them cancels it.
-_SECONDS_PER_PDF = 20
+# Well below the limits of the request and of the update, so that two downloads
+# which hang both count as failures before either of them cancels one.
+_SECONDS_PER_PDF = 10
 _PDF_TIMED_OUT = "An invoice PDF took too long"
 # Longer texts are descriptions that would not fit into a name.
 _MAX_TARIFF_LENGTH = 40
