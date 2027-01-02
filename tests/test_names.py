@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from aiomvm import Register, Utility
 
-from custom_components.mvm.names import _KINDS, reading_names
+from custom_components.mvm.names import _KINDS, reading_names, short_tariff
 
 INTEGRATION = Path(__file__).parents[1] / "custom_components" / "mvm"
 
@@ -146,3 +146,19 @@ def test_every_kind_is_translated(language, tariffs) -> None:
     icons = json.loads((INTEGRATION / "icons.json").read_text())["entity"]["sensor"]
     assert all("{" not in name for name in translated(language, names).values())
     assert {name.translation_key for name in names.values()} <= icons.keys()
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ('ESZ "A1" Lakosság', "A1"),
+        ("ESZ „H” Lakosság", "H"),
+        ('ESZ "B GEO" Lakosság', "B GEO"),
+        ("A1", "A1"),
+        ('"A1" és "B"', '"A1" és "B"'),
+        ('ESZ "" Lakosság', 'ESZ "" Lakosság'),
+        ('ESZ "A1 Lakosság', 'ESZ "A1 Lakosság'),
+    ],
+)
+def test_short_tariff(name, shown) -> None:
+    assert short_tariff(name) == shown

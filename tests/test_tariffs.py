@@ -47,7 +47,9 @@ METERS = (
 )
 
 
-def invoices(*items: tuple[str, int | None, str], available=None) -> Invoices:
+def invoices(
+    *items: tuple[str, int | None, str], available=None, meters=None, fields=()
+) -> Invoices:
     return Invoices(
         total_due=None,
         invoices=tuple(
@@ -61,11 +63,13 @@ def invoices(*items: tuple[str, int | None, str], available=None) -> Invoices:
                 status=None,
                 billing_period=None,
                 explanation_available=available,
+                meter_serial=(meters or {}).get(number),
             )
             for number, day, place in items
         ),
         places=(),
         balances={},
+        invoice_fields=fields,
     )
 
 
@@ -220,6 +224,8 @@ async def test_report_holds_no_serials_or_numbers() -> None:
     assert report == {
         "invoices_by_explanation_flag": {"none": 2},
         "electricity_meters": 2,
+        "invoice_meter_numbers": {"named": 0, "matching": 0},
+        "invoice_fields": [],
         "asked": 2,
         "unreadable": 1,
         "errors": ["refused"],
@@ -441,3 +447,45 @@ async def test_rate_limit_of_an_unexplained_invoice_still_stops() -> None:
     bills = invoices(("1", 9, "FH1"), ("2", 1, "FH1"), available=False)
     assert await finder(client).async_find(METERS, bills) == ({}, 90)
     assert client.asked == ["1"]
+
+
+async def test_invoice_names_the_meter_if_the_explanation_does_not() -> None:
+    client = Client({"1": billing("", 'ESZ "A1"'), "2": billing("", 'ESZ "H"')})
+    bills = invoices(
+        ("1", 9, "FH1"),
+        ("2", 1, "FH1"),
+        meters={"1": "E1", "2": "E2"},
+        fields=("meroszam",),
+    )
+    tariffs = finder(client)
+    assert (await tariffs.async_find(METERS, bills))[0] == {
+        "E1": 'ESZ "A1"',
+        "E2": 'ESZ "H"',
+    }
+    report = tariffs.report()
+    assert report["invoice_meter_numbers"] == {"named": 2, "matching": 2}
+    assert report["invoice_fields"] == ["meroszam"]
+
+
+async def test_serials_of_the_explanation_come_first() -> None:
+    client = Client({"1": billing("E2", "H")})
+    bills = invoices(("1", 1, "FH1"), meters={"1": "E1"})
+    assert (await finder(client).async_find(METERS, bills))[0] == {"E2": "H"}
+
+
+@pytest.mark.parametrize("meters", [None, {"1": "OTHER"}])
+async def test_no_tariff_without_a_known_meter(meters) -> None:
+    client = Client({"1": billing("", "A1")})
+    tariffs = finder(client)
+    bills = invoices(("1", 1, "FH1"), meters=meters)
+    assert (await tariffs.async_find(METERS, bills))[0] == {}
+    report = tariffs.report()
+    assert report["invoice_meter_numbers"]["matching"] == 0
+    assert "OTHER" not in str(report)
+
+
+async def test_long_name_with_a_short_code_counts() -> None:
+    name = 'Egyetemes szolgáltatás "A2" lakossági fogyasztók'
+    client = Client({"1": billing("E1", name)})
+    bills = invoices(("1", 1, "FH1"))
+    assert (await finder(client).async_find(METERS, bills))[0] == {"E1": name}
