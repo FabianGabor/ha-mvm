@@ -1,50 +1,113 @@
 # MVM integráció Home Assistanthoz
 
-Nem hivatalos integráció az MVM Next ügyfélfiókhoz. Az MVM Next Android alkalmazás API-ját használja, ezért egy MVM-oldali változás elronthatja. Az MVM-mel nem áll kapcsolatban; az ikon az MVM Next alkalmazásé, a név és a logó az MVM védjegye.
-
-## Mit ad
-
-- **Fiók:** fizetendő összeg, nyitott számlák száma, következő fizetési határidő, lejárt tartozás jelzése, naptár.
-- **Felhasználási helyenként:** fizetendő összeg, utolsó számla, folyószámla-egyenleg, diktálási és éves leolvasási időszak, „diktálás lehetséges” jelzés.
-- **Mérőóránként és számlálónként:** az utolsó ismert mérőállás, érthető névvel (pl. „A1 fogyasztás”, „H fogyasztás csúcsidőben”). A tarifa nevét a villanyszámla részleteiből olvassa ki; ha ez nem sikerül, több mérőnél a gyári szám vége különbözteti meg őket.
-
-## Telepítés (HACS)
+**A villany- és gázszámláid, a határidők és a mérőállások egy helyen, az otthoni irányítópultodon.** Nem kell belépned az ügyfélfiókba, hogy megtudd, mennyit és meddig kell fizetned: a Home Assistant szól, mielőtt lejárna.
 
 [![MVM hozzáadása a HACS-hoz](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=FabianGabor&repository=ha-mvm&category=integration)
 
-1. Nyisd meg a fenti gombbal, vagy HACS → ⋮ → Egyéni tárolók → `https://github.com/FabianGabor/ha-mvm`, típus: integráció.
-2. Töltsd le, majd indítsd újra a Home Assistantot.
-3. Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → MVM.
+> Nem hivatalos integráció az MVM Next ügyfélfiókhoz. Az MVM Next Android alkalmazás API-ját használja, ezért egy MVM-oldali változás elronthatja. Az MVM-mel nem áll kapcsolatban; az ikon az MVM Next alkalmazásé, a név és a logó az MVM védjegye.
 
-Béta kiadásokhoz kapcsold be a HACS-eszközön a „Pre-release” kapcsolót.
+<img alt="Irányítópult három kártyával: az MVM fiók fizetendő összege és határideje, a villany A1 és H mérőállásai, valamint a gáz mérőállása és számlája" src="https://raw.githubusercontent.com/FabianGabor/ha-mvm/beta/docs/images/iranyitopult.png">
 
-## Biztonság és adatvédelem
+*A képernyőképeken minden adat kitalált.*
 
-- Az MVM bejelentkezését reCAPTCHA védi, ezért a saját böngésződben lépsz be, és az integráció beállításakor egy kimásolt címet illesztesz be (az űrlap leírja a lépéseket). A jelszavad nem jut el a Home Assistanthoz. Csak a bejelentkezéskor kapott megújító tokent menti el a Home Assistant beállításai közé. A token a Home Assistant mentéseiben is benne van, ezért a mentéseket védd.
-- A diagnosztika nem tartalmaz nevet, címet, azonosítót, összeget vagy mérőállást.
-- Az adatok 6 óránként frissülnek.
+## Mit tud
 
-## Beállítási adatok
+- 💰 **Mennyit kell fizetni:** a fizetendő összeg és a nyitott számlák száma az egész fiókra, az összeg felhasználási helyenként is.
+- ⏰ **Meddig kell fizetni:** a következő fizetési határidő, és külön jelzés, ha van lejárt tartozás.
+- 🧾 **Számlák:** az utolsó számla összege, sorszáma, határideje és elszámolási időszaka, valamint a folyószámla-egyenleg.
+- ⚡ **Mérőállások:** minden villany- és gázmérő utolsó ismert állása, érthető névvel (pl. „A1 fogyasztás”, „H fogyasztás télen”).
+- 📅 **Naptár:** a diktálási időszakok és a fizetési határidők egy Home Assistant naptárban.
+- 🔔 **Diktálási emlékeztető:** „diktálás lehetséges” jelzés, az időszak kezdete és vége, az éves leolvasás időszaka (ez utóbbi alapból kikapcsolva).
+- ✍️ **Diktálás Home Assistantból** (*csak a béta kiadásban*): [a mérőállás beküldése](#mérőállás-diktálása-béta) egy művelettel, akár saját mérőből olvasott értékkel.
+- 🔒 **A jelszavad nálad marad:** a saját böngésződben lépsz be, az integráció a jelszót nem látja.
 
-A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome, Edge vagy Firefox böngészőben: új lap, F12 → Network fül, szűrő: `auth`, majd ugyanezen a lapon nyisd meg a bejelentkezési linket (a címét bemásolva, nem kattintva). Bejelentkezés után az `authenticate?` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
+<img alt="Az Otthon felhasználási hely eszközoldala a mérőállásokkal, a diktálási időszakkal és a számlákkal" src="https://raw.githubusercontent.com/FabianGabor/ha-mvm/beta/docs/images/eszkoz.png">
 
-## Beállítások
+<img alt="A Home Assistant naptárában a diktálási időszakok és a számlák fizetési határidői" src="https://raw.githubusercontent.com/FabianGabor/ha-mvm/beta/docs/images/naptar.png">
 
-Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz tartoznak. Az integráció a villanyszámla PDF-jéből olvassa ki, melyik mérőre szól (ehhez letölti a legfrissebb számlákat, de nem tárolja őket); ha ez nem sikerül, a mérőállás nevében a gyári szám vége áll. Az integráció **Beállítás** gombjával mérőnként kézzel is megadhatod a tarifát (`Mérő`, majd `Tarifa`): az `Automatikus` a párosításra hagyja, a `Ne jelenjen meg` elrejti.
+## Mire lesz szükséged
 
-## Adatfrissítés
+- Home Assistant 2026.10 vagy újabb, [HACS](https://hacs.xyz/) telepítve.
+- MVM Next ügyfélfiók lakossági felhasználási hellyel.
+- A bejelentkezéshez egy asztali Chrome, Edge vagy Firefox böngésző (telefonon nem megy kényelmesen).
 
-Az integráció 6 óránként tölti le az adatokat. Az MVM adatai havonta néhányszor változnak.
+## Telepítés
 
-## Támogatott szolgáltatások és eszközök
+1. Nyisd meg a fenti **HACS** gombot. Ha nem működik: HACS → ⋮ → **Egyéni tárolók** → `https://github.com/FabianGabor/ha-mvm`, típus: **Integráció**.
+2. A HACS-ban töltsd le az **MVM** integrációt.
+3. Indítsd újra a Home Assistantot.
+4. **Beállítások → Eszközök és szolgáltatások → Integráció hozzáadása → MVM.**
+5. Jelentkezz be az alábbi lépésekkel.
 
-Az MVM Next fiók lakossági felhasználási helyei, a villany- és a gázmérők. A fiók és minden felhasználási hely külön eszköz. Az éves leolvasási időszak érzékelői alapból ki vannak kapcsolva.
+## Bejelentkezés
 
-## Mire jó
+Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben lépsz be, majd egyetlen sort másolsz át a Home Assistantba. Ugyanezeket a lépéseket a beállító ablak is kiírja.
 
-- Értesítés a fizetési határidő előtt vagy lejárt tartozásnál.
-- Emlékeztető, amikor megnyílik a diktálási időszak.
-- A számlák és a mérőállások követése az előzményekben.
+1. A böngészőben nyiss egy **új lapot**.
+2. Nyomd meg az **F12** billentyűt, és válaszd a **Network** (Hálózat) fület.
+3. A szűrőmezőbe írd be: `auth`
+4. A Home Assistant ablakában kattints **jobb gombbal** az **MVM bejelentkezés** linkre, és másold ki a címét. Bal gombbal ne kattints rá, mert másik lapot nyitna.
+5. Illeszd be a címet az 1. lépésben nyitott lapon, és jelentkezz be.
+6. Az oldal látszólag nem lép tovább, ez rendben van. Kattints a listában az `authenticate?` kezdetű, **302**-es kérésre. Ha már be voltál lépve, akkor az `auth?` kezdetűre.
+7. A **Headers** (Fejlécek) fülön, a **Response Headers** (Válaszfejlécek) között másold ki a **Location** értékét. Így kezdődik: `omniapp://login?`
+8. **Egy percen belül** illeszd be a Home Assistant ablakába, és kattints a **Mehet** gombra. Ha lejárt a kód, kezdd újra az 5. lépéstől.
+
+<img alt="Illusztráció: a böngésző Network fülén az auth szűrő, az authenticate kérés és a válasz Location fejléce kitalált értékekkel" src="https://raw.githubusercontent.com/FabianGabor/ha-mvm/beta/docs/images/location-fejlec.png">
+
+Firefoxban a listában `NS_ERROR_UNKNOWN_PROTOCOL` hiba állhat a kérés mellett. Ez is rendben van: a 302-es állapot és a Location fejléc a részleteknél látszik.
+
+<details>
+<summary>Így néz ki a beállító ablak a Home Assistantban</summary>
+
+<img alt="A Bejelentkezés az MVM Next fiókba ablak a lépésekkel és a Location fejléc beviteli mezőjével" src="https://raw.githubusercontent.com/FabianGabor/ha-mvm/beta/docs/images/bejelentkezes.png" width="620">
+
+</details>
+
+Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az **Újrakonfigurálás** menüpontot.
+
+## Tarifák beállítása
+
+Nem kötelező. Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz tartoznak. Az integráció a villanyszámla PDF-jéből olvassa ki (ehhez letölti a legfrissebb számlákat, de nem tárolja őket); ha ez nem sikerül, a mérőállás nevében a gyári szám vége áll. Kézzel így adhatod meg:
+
+1. **Beállítások → Eszközök és szolgáltatások → MVM → Beállítás** gomb.
+2. Válaszd ki a mérőt.
+3. Válaszd ki a tarifát. Az **Automatikus** a párosításra hagyja, a **Ne jelenjen meg** elrejti.
+
+## Béta kiadások
+
+A HACS-ban az MVM eszközén kapcsold be a **Pre-release** kapcsolót, majd telepítsd a legfrissebb bétát. A béta újdonságai még nem feltétlenül kiforrottak.
+
+## Mérőállás diktálása (béta)
+
+A diktálás **csak a béta kiadásban** érhető el, a stabil verzióban nincs benne. Valódi fiókkal még nincs alaposan kipróbálva, és a rögzített mérőállás a számládra is hatással lehet, ezért beküldés után ellenőrizd az MVM-nél.
+
+1. Először küldd be `confirm: false` értékkel: az MVM csak ellenőrzi az értéket, semmit nem rögzít.
+
+   ```yaml
+   action: mvm.report_reading
+   data:
+     readings:
+       sensor.otthon_a1_fogyasztas: 12400
+     confirm: false
+   response_variable: ellenorzes
+   ```
+
+2. Ha minden rendben, küldd újra `confirm: true` értékkel.
+3. Ha az MVM az értéket szokatlannak tartja (kisebb az előzőnél vagy kiugróan nagy), a beküldéshez `allow_unusual: true` is kell.
+
+Tudnivalók:
+
+- A mérőállás-érzékelőd neve eltérhet a példától, a Home Assistantban keresd ki.
+- Ha egy mérőn több számláló van, egyszerre add meg mindet. Ha az MVM egy helyen külön listáz több mérőt (pl. H tarifa), ezeket külön hívásban küldd.
+- Egyszerre egy diktálás futhat, és sikertelen adatfrissítés után csak a következő sikeres frissítéstől lehet diktálni.
+- Ami egyszer elment, és lehet, hogy rögzült, ugyanazzal az értékkel 10 percig nem küldhető újra (ezt a Home Assistant újraindítása vagy az integráció újratöltése elfelejti).
+
+## Automatizálási példák
+
+A `telefon` helyére a saját telefonod értesítési műveletét írd.
+
+<details>
+<summary>Értesítés lejárt tartozásról</summary>
 
 ```yaml
 alias: Lejárt MVM-tartozás
@@ -58,17 +121,65 @@ actions:
       message: Lejárt MVM-számlád van.
 ```
 
-## Ismert korlátok
+</details>
 
+<details>
+<summary>Értesítés három nappal a fizetési határidő előtt</summary>
+
+```yaml
+alias: Közeleg az MVM-számla határideje
+triggers:
+  - trigger: calendar
+    entity_id: calendar.mvm_fiok_naptar
+    event: start
+    offset: "-72:00:00"
+conditions:
+  - condition: template
+    value_template: "{{ 'fizetési határideje' in trigger.calendar_event.summary }}"
+actions:
+  - action: notify.mobile_app_telefon
+    data:
+      message: "{{ trigger.calendar_event.summary }} három nap múlva."
+```
+
+</details>
+
+<details>
+<summary>Emlékeztető, amikor megnyílik a diktálás</summary>
+
+Az érzékelő neve a felhasználási helyed nevétől függ.
+
+```yaml
+alias: Lehet diktálni
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.otthon_diktalas_lehetseges
+    to: "on"
+actions:
+  - action: notify.mobile_app_telefon
+    data:
+      message: Megnyílt a diktálási időszak.
+```
+
+</details>
+
+## Biztonság és adatvédelem
+
+- A jelszavad nem jut el a Home Assistanthoz. Csak a bejelentkezéskor kapott megújító tokent menti el a Home Assistant beállításai közé. A token a Home Assistant mentéseiben is benne van, ezért a mentéseket védd.
+- A diagnosztika nem tartalmaz nevet, címet, azonosítót, összeget vagy mérőállást.
+- Az integráció nem fizet számlát. A stabil verzió nem módosít adatot az MVM-nél; a béta is csak akkor, ha te diktálsz mérőállást.
+
+## Jó tudni
+
+- Az adatok 6 óránként frissülnek (diktálás után azonnal). Az MVM adatai havonta néhányszor változnak.
+- A fiók és minden felhasználási hely külön eszköz. Villany- és gázmérőket kezel.
 - Az API nem hivatalos, az MVM bármikor megváltoztathatja.
-- Bejelentkezni asztali böngészővel (Chrome, Edge vagy Firefox) lehet kényelmesen, a reCAPTCHA miatt.
-- A mérőállást egyelőre nem lehet az integrációból diktálni, ehhez használd az MVM Next alkalmazást vagy az ügyfélfiókot.
-- Az integráció nem fizet számlát és nem módosít adatot az MVM-nél.
 
 ## Hibaelhárítás
 
 - **„A kód lejárt”:** a kimásolt címet egy percen belül kell beilleszteni. Nyisd meg újra a linket.
 - **Nem elérhető érzékelők:** az MVM nem válaszol, vagy a felhasználási hely eltűnt a fiókból. A napló megmondja, melyik rész nem olvasható. Az eltűnt hely eszköze törölhető.
+- **„Nem tudni, hogy az MVM rögzítette-e”** (béta): nézd meg az MVM oldalán, mielőtt újra diktálsz.
 - Hibajegyhez csatold a diagnosztikát (az integrációnál: Diagnosztika letöltése).
 
 ## Eltávolítás
