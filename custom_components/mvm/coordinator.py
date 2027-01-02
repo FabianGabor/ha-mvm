@@ -26,7 +26,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
+from .const import CONF_TARIFFS, DOMAIN, LOGGER, UPDATE_INTERVAL
 from .tariffs import Tariffs, tariff_store
 
 if TYPE_CHECKING:
@@ -182,6 +182,16 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
         """Tell how reading the tariffs went."""
         return self._tariffs.report()
 
+    def tariff_choices(self) -> list[str]:
+        """Return the tariffs that can be chosen for a meter."""
+        return self._tariffs.choices()
+
+    def _chosen_over(self, found: dict[str, str]) -> dict[str, str]:
+        """Let the tariffs chosen by hand win over the found ones."""
+        options = self.config_entry.options if self.config_entry else {}
+        tariffs = {**found, **options.get(CONF_TARIFFS, {})}
+        return {serial: tariff for serial, tariff in tariffs.items() if tariff}
+
     def retry_wait(self) -> float:
         """Return how long MVM still wants no requests."""
         return max(self._retry_at - self.hass.loop.time(), 0)
@@ -249,21 +259,23 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 )
             return await self._async_download()
 
+    def busy(self) -> bool:
+        """Tell if a reload now would forget something that still matters."""
+        # What was sent, and how long MVM wants no requests.
+        now = self.hass.loop.time()
+        return (
+            self.dictating
+            or self.retry_wait() > 0
+            or any(now < until for until in self._sent.values())
+        )
+
     def _rename(self, tariffs: dict[str, str]) -> None:
         """Reload when the tariffs differ from those in the names."""
         if self._named is None:
             self._named = tariffs
             return
         entry = self.config_entry
-        now = self.hass.loop.time()
-        # A reload forgets what was sent and how long MVM wants no requests.
-        busy = self.dictating or self.retry_wait() > 0
-        if (
-            tariffs != self._named
-            and entry is not None
-            and not busy
-            and not any(now < until for until in self._sent.values())
-        ):
+        if tariffs != self._named and entry is not None and not self.busy():
             self._named = tariffs
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
 
@@ -302,8 +314,9 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 translation_placeholders={"error": "; ".join(errors.values())},
             )
         self._log_changes(errors)
-        tariffs, retry_after = await self._tariffs.async_find(meters, invoices)
+        found, retry_after = await self._tariffs.async_find(meters, invoices)
         self.rate_limited(retry_after)
+        tariffs = self._chosen_over(found)
         self._rename(tariffs)
         return MvmData(meters, invoices, errors, tariffs)
 

@@ -29,6 +29,10 @@ Béta kiadásokhoz kapcsold be a HACS-eszközön a „Pre-release” kapcsolót.
 
 A beállításhoz egyetlen mező van: a bejelentkezés utáni, `omniapp://login?...` kezdetű cím. Asztali Chrome, Edge vagy Firefox böngészőben: új lap, F12 → Network fül, szűrő: `auth`, majd ugyanezen a lapon nyisd meg a bejelentkezési linket (a címét bemásolva, nem kattintva). Bejelentkezés után az `authenticate?` kezdetű, 302-es kérés `Location` válaszfejlécében találod. Az integrációnak nincsenek további beállításai. Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az „Újrakonfigurálás” menüpontot.
 
+## Beállítások
+
+Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz tartoznak. Az integráció akkor párosítja őket, ha egy felhasználási hely minden villanymérőjének utolsó leolvasása egyértelműen egy-egy külön tarifa legutóbbi számlájának utolsó napjára esik; addig a mérőállás nevében a gyári szám vége áll. Az integráció **Beállítás** gombjával mérőnként kézzel is megadhatod a tarifát (`Mérő`, majd `Tarifa`): az `Automatikus` a párosításra hagyja, a `Ne jelenjen meg` elrejti.
+
 ## Adatfrissítés
 
 Az integráció 6 óránként tölti le az adatokat, és a diktálás után azonnal frissít. Az MVM adatai havonta néhányszor változnak.
