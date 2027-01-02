@@ -181,6 +181,8 @@ class MvmOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Choose its tariff."""
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
         chosen = dict(self.config_entry.options.get(CONF_TARIFFS, {}))
         if user_input is not None:
             # Saving reloads, which would lose the guard against sending twice.

@@ -22,6 +22,7 @@ PROFILES_URL = f"{API_URL}api/v1/felhasznaloi-profil/list"
 INVOICES_URL = f"{API_URL}api/v1/szamla/list"
 DICTATION_URL = f"{API_URL}meroora/v3/diktalas"
 BILLING_URL = re.compile(f"{API_URL}api/v1/aram-szamlamagyarazo/.*")
+PDF_URL = f"{API_URL}api/v1/szamla/pdf-export"
 
 
 def jwt(subject: str = SUBJECT) -> str:
@@ -156,6 +157,7 @@ def mvm(aioclient_mock: AiohttpClientMocker) -> AiohttpClientMocker:
     aioclient_mock.post(METERS_URL, json=meters_payload())
     aioclient_mock.get(INVOICES_URL, json=invoices_payload())
     aioclient_mock.get(BILLING_URL, json={})
+    aioclient_mock.post(PDF_URL, status=404)
     return aioclient_mock
 
 
