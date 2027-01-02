@@ -82,12 +82,21 @@ class MvmData:
         Return the invoices of a state on which something may be left to pay.
 
         MVM leaves some unsettled although nothing is to be paid: those of zero or
-        of a credit, and any of them while it says the account owes nothing.
+        of a credit, and any of them while it says the account owes nothing. The
+        latter is not trusted beside an unsettled credit: the total may set it off
+        against a debt that is still to be paid.
         """
         if self.invoices is None:
             return []
         total = self.invoices.total_due
-        if total is not None and total <= 0:
+        if (
+            total is not None
+            and total <= 0
+            and not any(
+                i.settled is not True and i.amount_due is not None and i.amount_due < 0
+                for i in self.invoices.invoices
+            )
+        ):
             return []
         return [
             invoice
@@ -108,8 +117,18 @@ _PAYMENT_UNDER_WAY = "FOLYAMATBAN"
 type Target = tuple[str, list[tuple[str, int]]]
 
 
+def _still_to_pay(invoices: list[Invoice]) -> list[Invoice]:
+    """Leave out the invoices whose payment is under way."""
+    return [i for i in invoices if i.status != _PAYMENT_UNDER_WAY]
+
+
 def next_due_date(invoices: list[Invoice]) -> date | None:
-    """Return the earliest due date; unknown if any invoice lacks one."""
+    """
+    Return the earliest due date; unknown if any invoice lacks one.
+
+    An invoice whose payment is under way has no date to pay by.
+    """
+    invoices = _still_to_pay(invoices)
     if any(i.due_date is None for i in invoices):
         return None
     return min((i.due_date for i in invoices if i.due_date), default=None)
@@ -123,7 +142,7 @@ def is_overdue(invoices: list[Invoice]) -> bool | None:
     An invoice whose payment is under way is not overdue.
     """
     today = dt_util.now().date()
-    invoices = [i for i in invoices if i.status != _PAYMENT_UNDER_WAY]
+    invoices = _still_to_pay(invoices)
     if any(i.due_date is not None and i.due_date < today for i in invoices):
         return True
     return None if any(i.due_date is None for i in invoices) else False
