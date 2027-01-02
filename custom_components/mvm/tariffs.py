@@ -32,6 +32,10 @@ _MAX_TARIFF_LENGTH = 40
 _MAX_CODE_LENGTH = 20
 _NUMBER = re.compile(r"\d{4}")
 _MAX_REPORTED = 5
+_DATE = re.compile(r"(\d{4})[.-]\s?(\d\d)[.-]\s?(\d\d)")
+_DATES_OF_A_PERIOD = 2
+_DIGIT = re.compile(r"\d")
+_LETTER = re.compile(r"[^\W\d_]")
 
 
 def shareable(tariff: str, serials: set[str]) -> str:
@@ -80,6 +84,52 @@ def _newest_first(invoices: Invoices, places: set[str]) -> list[Invoice]:
     )
 
 
+def _period_end(billing_period: str | None) -> date | None:
+    """Return the last day of a billing period given as two dates."""
+    found = _DATE.findall(billing_period or "")
+    if len(found) != _DATES_OF_A_PERIOD:
+        return None
+    try:
+        return date(*(int(part) for part in found[-1]))
+    except ValueError:
+        return None
+
+
+def _shape(text: str) -> str:
+    """Hide every letter and digit: diagnostics only need the format."""
+    return _DIGIT.sub("9", _LETTER.sub("a", text[:_MAX_TARIFF_LENGTH]))
+
+
+def _last_read(meters: tuple[Meter, ...], serials: set[str]) -> dict[str, date]:
+    read: dict[str, date] = {}
+    for meter in meters:
+        for register in meter.registers:
+            serial = register.meter_serial
+            reading = register.last_reading
+            if serial in serials and reading and reading.read_on:
+                read[serial] = max(reading.read_on, read.get(serial, date.min))
+    return read
+
+
+def _match_by_dates(
+    read: dict[str, date], serials: set[str], ends: dict[str, date]
+) -> dict[str, str]:
+    """
+    Give each meter the tariff whose newest invoice ends with its last reading.
+
+    Only if that tells every one of the meters its own, different tariff: one
+    meter's reading alone can fall on the last day of another meter's invoice.
+    Two meters with the same tariff have to be set by hand.
+    """
+    matched = {}
+    for serial in serials:
+        tariffs = [t for t, end in ends.items() if end == read.get(serial)]
+        if len(tariffs) != 1:
+            return {}
+        matched[serial] = tariffs[0]
+    return matched if len(set(matched.values())) == len(matched) else {}
+
+
 def _billed_meters(invoice: Invoice, billing: BillingData) -> tuple[str, ...]:
     """
     Return the serials of the meters that the invoice bills.
@@ -112,6 +162,16 @@ class Tariffs:
         self._errors: set[str] = set()
         self._numbered: dict[str, int] = {}
         self._invoice_fields: list[str] = []
+        self._periods: list[str] = []
+        self._dated = 0
+
+    def choices(self) -> list[str]:
+        """Return the tariffs seen on the invoices, for choosing by hand."""
+        seen = set((self._known or {}).values())
+        for billing in self._billing.values():
+            if billing is not None:
+                seen.update(billing.tariffs)
+        return sorted(t for t in seen if len(short_tariff(t)) <= _MAX_TARIFF_LENGTH)
 
     def report(self) -> dict[str, Any]:
         """Tell what the explanations held, without serials or numbers."""
@@ -121,6 +181,8 @@ class Tariffs:
             "electricity_meters": len(self._wanted),
             "invoice_meter_numbers": self._numbered,
             "invoice_fields": self._invoice_fields,
+            "billing_period_formats": self._periods,
+            "matched_by_date": self._dated,
             "asked": len(self._billing),
             "unreadable": len(self._billing) - len(answers),
             "errors": sorted(self._errors),
@@ -181,6 +243,7 @@ class Tariffs:
         requests = 0
         candidates = _newest_first(invoices, places)
         self._wanted = wanted
+        self._dated = 0
         self._flags = dict(
             Counter(str(i.explanation_available).lower() for i in candidates)
         )
@@ -189,12 +252,15 @@ class Tariffs:
             "matching": sum(i.meter_serial in wanted for i in candidates),
         }
         self._invoice_fields = list(invoices.invoice_fields)
+        self._periods = sorted(
+            {_shape(i.billing_period) for i in candidates if i.billing_period}
+        )[:_MAX_REPORTED]
         for invoice in candidates:
             if wanted <= billed:
-                return
+                break
             if invoice.number not in self._billing:
                 if requests == _REQUESTS_PER_UPDATE:
-                    return
+                    break
                 requests += 1
                 await self._async_ask(
                     invoice.number,
@@ -214,6 +280,39 @@ class Tariffs:
             else:
                 for serial in new:
                     known.pop(serial, None)
+        for place in places:
+            dated = self._dated_at(place, meters, candidates, billed)
+            self._dated += len(dated)
+            known.update(dated)
+
+    def _dated_at(
+        self,
+        place: str,
+        meters: tuple[Meter, ...],
+        candidates: list[Invoice],
+        billed: set[str],
+    ) -> dict[str, str]:
+        """
+        Match the meters of one place to its invoices by the dates.
+
+        Nothing is matched while an invoice of the place is still to be read, as
+        it may be the one that tells, or if an invoice named one of the meters.
+        """
+        serials = _serials(tuple(m for m in meters if m.place.id == place))
+        invoices = [i for i in candidates if i.place_id == place]
+        if serials & billed or any(i.number not in self._billing for i in invoices):
+            return {}
+        # The last day of the newest invoice of each tariff.
+        ends: dict[str, date] = {}
+        for invoice in invoices:
+            billing = self._billing[invoice.number]
+            end = _period_end(invoice.billing_period)
+            if billing is None or end is None or len(billing.tariffs) != 1:
+                continue
+            tariff = billing.tariffs[0]
+            if len(short_tariff(tariff)) <= _MAX_TARIFF_LENGTH:
+                ends[tariff] = max(end, ends.get(tariff, end))
+        return _match_by_dates(_last_read(meters, serials), serials, ends)
 
     async def _async_ask(self, number: str, *, last_resort: bool) -> None:
         try:

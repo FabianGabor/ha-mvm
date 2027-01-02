@@ -13,3 +13,6 @@ UPDATE_INTERVAL: Final = timedelta(hours=6)
 CONF_REFRESH_TOKEN: Final = "refresh_token"  # noqa: S105 - the key, not a value
 CURRENCY: Final = "HUF"
 MANUFACTURER: Final = "MVM"
+
+# The tariffs chosen by hand, by meter serial; an empty text shows none.
+CONF_TARIFFS = "tariffs"
