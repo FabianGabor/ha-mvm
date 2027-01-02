@@ -7,7 +7,6 @@ Nem hivatalos integráció az MVM Next ügyfélfiókhoz. Az MVM Next Android alk
 - **Fiók:** fizetendő összeg, nyitott számlák száma, következő fizetési határidő, lejárt tartozás jelzése, naptár.
 - **Felhasználási helyenként:** fizetendő összeg, utolsó számla, folyószámla-egyenleg, diktálási és éves leolvasási időszak, „diktálás lehetséges” jelzés.
 - **Mérőóránként és számlálónként:** az utolsó ismert mérőállás, érthető névvel (pl. „A1 fogyasztás”, „H fogyasztás csúcsidőben”). A tarifa nevét a villanyszámla részleteiből olvassa ki; ha ez nem sikerül, több mérőnél a gyári szám vége különbözteti meg őket.
-- **Diktálás:** az `mvm.report_reading` művelet. Ha egy felhasználási helyen az MVM külön listáz több mérőt (pl. H tarifa), ezek állását külön hívásban kell megadni.
 
 ## Telepítés (HACS)
 
@@ -35,7 +34,7 @@ Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz
 
 ## Adatfrissítés
 
-Az integráció 6 óránként tölti le az adatokat, és a diktálás után azonnal frissít. Az MVM adatai havonta néhányszor változnak.
+Az integráció 6 óránként tölti le az adatokat. Az MVM adatai havonta néhányszor változnak.
 
 ## Támogatott szolgáltatások és eszközök
 
@@ -44,7 +43,7 @@ Az MVM Next fiók lakossági felhasználási helyei, a villany- és a gázmérő
 ## Mire jó
 
 - Értesítés a fizetési határidő előtt vagy lejárt tartozásnál.
-- Emlékeztető, amikor megnyílik a diktálási időszak, és diktálás Home Assistantból, akár saját mérőből olvasott értékkel.
+- Emlékeztető, amikor megnyílik a diktálási időszak.
 - A számlák és a mérőállások követése az előzményekben.
 
 ```yaml
@@ -63,35 +62,19 @@ actions:
 
 - Az API nem hivatalos, az MVM bármikor megváltoztathatja.
 - Bejelentkezni asztali böngészővel (Chrome, Edge vagy Firefox) lehet kényelmesen, a reCAPTCHA miatt.
-- Egy diktálás egy felhasználási hely számlálóira szólhat.
-- Az integráció nem fizet számlát és nem módosít más adatot az MVM-nél.
+- A mérőállást egyelőre nem lehet az integrációból diktálni, ehhez használd az MVM Next alkalmazást vagy az ügyfélfiókot.
+- Az integráció nem fizet számlát és nem módosít adatot az MVM-nél.
 
 ## Hibaelhárítás
 
 - **„A kód lejárt”:** a kimásolt címet egy percen belül kell beilleszteni. Nyisd meg újra a linket.
 - **Nem elérhető érzékelők:** az MVM nem válaszol, vagy a felhasználási hely eltűnt a fiókból. A napló megmondja, melyik rész nem olvasható. Az eltűnt hely eszköze törölhető.
-- **„Nem tudni, hogy az MVM rögzítette-e”:** nézd meg az MVM oldalán, mielőtt újra diktálsz.
 - Hibajegyhez csatold a diagnosztikát (az integrációnál: Diagnosztika letöltése).
 
 ## Eltávolítás
 
 1. Beállítások → Eszközök és szolgáltatások → MVM → ⋮ → Törlés.
 2. HACS → MVM → ⋮ → Eltávolítás, majd indítsd újra a Home Assistantot.
-
-## Mérőállás diktálása
-
-Először küldd be `confirm` nélkül: ekkor az MVM csak ellenőrzi az értéket, semmit nem rögzít.
-
-```yaml
-action: mvm.report_reading
-data:
-  readings:
-    sensor.otthon_nappali_meroallas: 12100
-  confirm: false
-response_variable: ellenorzes
-```
-
-Ha minden rendben, küldd újra `confirm: true` értékkel. Ha az MVM az értéket szokatlannak tartja (kisebb az előzőnél vagy kiugróan nagy), a beküldéshez az `allow_unusual: true` is kell. Ha egy helyen több számláló van, egyszerre add meg mindet. Egyszerre egy diktálás futhat, és sikertelen adatfrissítés után csak a következő sikeres frissítéstől lehet diktálni. Ami egyszer elment, és lehet, hogy rögzült, ugyanazzal az értékkel 10 percig nem küldhető újra (ezt a Home Assistant újraindítása vagy az integráció újratöltése elfelejti).
 
 ## Fejlesztés
 

@@ -16,3 +16,7 @@ MANUFACTURER: Final = "MVM"
 
 # The tariffs chosen by hand, by meter serial; an empty text shows none.
 CONF_TARIFFS = "tariffs"
+
+# Dictation has not been tried with a real account yet, so the action is not
+# offered. The tests of the action switch this on.
+DICTATION_ENABLED = False

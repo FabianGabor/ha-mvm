@@ -100,6 +100,7 @@ async def test_same_period_is_one_calendar_event(
     ]
 
 
+@pytest.mark.usefixtures("dictation_enabled")
 async def test_meters_listed_separately_are_not_dictated_together(
     hass, aioclient_mock, config_entry, frozen
 ) -> None:
@@ -114,6 +115,7 @@ async def test_meters_listed_separately_are_not_dictated_together(
     assert calls(aioclient_mock) == []
 
 
+@pytest.mark.usefixtures("dictation_enabled")
 async def test_dictation_follows_the_meter_of_the_register(
     hass, aioclient_mock, config_entry, frozen
 ) -> None:

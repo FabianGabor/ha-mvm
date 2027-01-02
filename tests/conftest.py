@@ -179,3 +179,9 @@ def frozen(freezer: Any) -> Any:
     """Freeze the time of the payloads."""
     freezer.move_to(FROZEN_TIME)
     return freezer
+
+
+@pytest.fixture
+def dictation_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Offer the dictation action, which is switched off by default."""
+    monkeypatch.setattr("custom_components.mvm.DICTATION_ENABLED", True)
