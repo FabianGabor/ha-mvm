@@ -325,3 +325,12 @@ async def test_tariff_from_the_invoice_pdf(
     assert config_entry.runtime_data.data.tariffs == {"E100": 'ESZ "A1"'}
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert diagnostics["tariffs"]["pdfs"] == [{"matching_meters": 1, "tariffs": []}]
+
+
+async def test_guesses_of_beta_8_are_deleted(
+    hass, mvm, config_entry, frozen, hass_storage
+) -> None:
+    old = f"{DOMAIN}.{config_entry.entry_id}.tariffs"
+    hass_storage[old] = {"version": 1, "key": old, "data": {"E100": "A1"}}
+    await setup(hass, config_entry)
+    assert old not in hass_storage
