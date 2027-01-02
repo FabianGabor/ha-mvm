@@ -639,3 +639,24 @@ async def test_period_format_hides_letters_and_digits() -> None:
     tariffs = finder(nameless())
     await tariffs.async_find(TWO_READ, bills)
     assert tariffs.report()["billing_period_formats"] == ["aaaaaa a. aaaa 99."]
+
+
+async def test_a_match_survives_a_restart_before_the_next_invoice() -> None:
+    store = Store()
+    await finder(nameless(), store).async_find(TWO_READ, dated(*NOVEMBER))
+    # Both meters have a newer reading, and no invoice ends on those days yet.
+    later = (
+        read_meter("E1", date(2026, 12, 31)),
+        read_meter("E2", date(2026, 12, 22)),
+    )
+    restarted = finder(nameless(), store)
+    assert (await restarted.async_find(later, dated(*NOVEMBER)))[0] == {
+        "E1": "A1",
+        "E2": "H",
+    }
+    assert restarted.report()["matched_by_date"] == 0
+    # Nor does it matter if the invoices cannot be read at all then.
+    assert (await finder(nameless(), store).async_find(later, None))[0] == {
+        "E1": "A1",
+        "E2": "H",
+    }
