@@ -109,7 +109,7 @@ async def test_a_payment_under_way_is_not_overdue(
         unpaid("A", status="FOLYAMATBAN", settled=settled),
         total="1 000 Ft",
     )
-    assert states(hass) == ("1000", "1", "unknown", "off")
+    assert states(hass) == ("1000", "0", "unknown", "off")
     assert state(hass, "sensor", "FH1_next_due_date") == "unknown"
 
 
@@ -124,7 +124,7 @@ async def test_another_overdue_invoice_still_counts_beside_a_payment(
         unpaid("B", status="RESZBEN_KIEGYENLITETT"),
         total="2 000 Ft",
     )
-    assert states(hass) == ("2000", "2", "2026-12-29", "on")
+    assert states(hass) == ("2000", "1", "2026-12-29", "on")
 
 
 async def test_the_next_due_date_passes_over_a_payment_under_way(
@@ -138,7 +138,22 @@ async def test_the_next_due_date_passes_over_a_payment_under_way(
         unpaid("B", due="2027.01.20."),
         total="2 000 Ft",
     )
-    assert states(hass) == ("2000", "2", "2027-01-20", "off")
+    assert states(hass) == ("2000", "1", "2027-01-20", "off")
+
+
+async def test_processed_invoices_of_a_sale_leave_nothing_open(
+    hass, aioclient_mock, config_entry, frozen
+) -> None:
+    await download(
+        hass,
+        aioclient_mock,
+        config_entry,
+        unpaid("A", status="FOLYAMATBAN", remaining="5 000 Ft"),
+        unpaid("B", status="FOLYAMATBAN", remaining="-6 000 Ft"),
+        total="0 Ft",
+    )
+    assert states(hass) == ("0", "0", "unknown", "off")
+    assert state(hass, "sensor", "FH1_amount_due") == "0"
 
 
 @pytest.mark.parametrize("total", ["0 Ft", "-1 000 Ft"])
