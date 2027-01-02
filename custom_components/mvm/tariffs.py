@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 _REQUESTS_PER_UPDATE = 6
 # A PDF is much larger than an answer, and one per meter is enough.
 _PDFS_PER_UPDATE = 4
+_PDF_ATTEMPTS = 3
 _SECONDS_PER_UPDATE = 30
 # Longer texts are descriptions that would not fit into a name.
 _MAX_TARIFF_LENGTH = 40
@@ -54,7 +55,8 @@ def shareable(tariff: str, serials: set[str]) -> str:
 
 def tariff_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str]]:
     """Return where the tariffs of an account are remembered."""
-    return Store(hass, 1, f"{DOMAIN}.{entry_id}.tariffs")
+    # Not ".tariffs": beta 8 kept guesses from dates there, which must not stay.
+    return Store(hass, 1, f"{DOMAIN}.{entry_id}.meter_tariffs")
 
 
 def _serials(meters: tuple[Meter, ...]) -> set[str]:
@@ -118,6 +120,7 @@ class Tariffs:
         self._invoice_fields: list[str] = []
         # What the PDFs of the invoices name; their text is not kept.
         self._pdfs: dict[str, BillingData | None] = {}
+        self._failures: Counter[str] = Counter()
 
     def choices(self) -> list[str]:
         """Return the tariffs seen on the invoices, for choosing by hand."""
@@ -229,10 +232,12 @@ class Tariffs:
             billing = self._billing[invoice.number]
             tariffs = () if billing is None else billing.tariffs
             serials = _billed_meters(invoice, billing)
-            if not serials:
+            # The invoice list may number meters in another way than the meters.
+            if not wanted.intersection(serials):
                 if invoice.number not in self._pdfs:
+                    # An older invoice must not decide while this one is unread.
                     if downloads == _PDFS_PER_UPDATE:
-                        continue
+                        break
                     downloads += 1
                     await self._async_read_pdf(invoice, wanted)
                 if (pdf := self._pdfs[invoice.number]) is None:
@@ -261,9 +266,12 @@ class Tariffs:
             self._errors.add(str(err))
             LOGGER.debug("An invoice has no readable PDF: %s", err)
             self._pdfs[number] = None
-        except (MvmAuthError, MvmConnectionError) as err:
-            last_resort = invoice.explanation_available is False
-            if not last_resort or isinstance(err, MvmRateLimitError):
+        except MvmRateLimitError:
+            raise
+        except MvmConnectionError as err:
+            # One PDF that never arrives must not hold back the others for good.
+            self._failures[number] += 1
+            if self._failures[number] < _PDF_ATTEMPTS:
                 raise
             self._errors.add(str(err))
             self._pdfs[number] = None

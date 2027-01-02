@@ -203,7 +203,7 @@ async def test_passing_failure_is_asked_again(error, retry_after) -> None:
 
 async def test_requests_per_update_are_limited() -> None:
     items = [(str(day), day, "FH1") for day in range(1, 11)]
-    client = Client({number: billing("other", "A1") for number, _, _ in items})
+    client = Client({number: billing("E1", "") for number, _, _ in items})
     tariffs = finder(client)
     await tariffs.async_find(METERS, invoices(*items))
     assert len(client.asked) == 6
@@ -380,7 +380,7 @@ async def test_tariff_that_comes_later_renames_the_entity(
     await config_entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert entity(hass).attributes["friendly_name"] == "Otthon A1 consumption"
-    key = f"{DOMAIN}.{config_entry.entry_id}.tariffs"
+    key = f"{DOMAIN}.{config_entry.entry_id}.meter_tariffs"
     assert hass_storage[key]["data"] == {"E100": "A1"}
 
     # A restart that meets an MVM error keeps the name.
@@ -598,11 +598,30 @@ async def test_failed_download_is_tried_again(pdf_reader, error, retry) -> None:
     assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}
 
 
-@pytest.mark.parametrize("error", [MvmAuthError("no"), MvmConnectionError("down")])
-async def test_unexplained_invoice_pdf_does_not_block(pdf_reader, error) -> None:
-    client = pdf_reader(nameless({"a": error, "h": "E2"}))
-    bills = invoices(("a", 9, "FH1"), ("h", 1, "FH1"), available=False)
-    assert (await finder(client).async_find(METERS, bills))[0] == {"E2": "H"}
+async def test_one_failing_pdf_blocks_only_for_a_while(pdf_reader) -> None:
+    client = pdf_reader(nameless({"a": MvmConnectionError("down"), "h": "E2"}))
+    tariffs = finder(client)
+    bills = invoices(*NEWEST)
+    assert (await tariffs.async_find(METERS, bills))[0] == {}
+    assert (await tariffs.async_find(METERS, bills))[0] == {}
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E2": "H"}
+    await tariffs.async_find(METERS, bills)
+    assert client.downloaded.count("a") == 3
+
+
+async def test_meter_numbered_differently_on_the_invoice_list(pdf_reader) -> None:
+    client = pdf_reader(nameless({"a": "E1"}))
+    bills = invoices(("a", 1, "FH1"), meters={"a": "OTHER"})
+    assert (await finder(client).async_find(METERS, bills))[0] == {"E1": "A1"}
+
+
+async def test_older_invoice_does_not_decide_at_the_cap(
+    pdf_reader, monkeypatch
+) -> None:
+    monkeypatch.setattr(tariffs_module, "_PDFS_PER_UPDATE", 0)
+    client = pdf_reader(Client({"new": billing("", "H"), "old": billing("E1", "A1")}))
+    bills = invoices(("new", 9, "FH1"), ("old", 1, "FH1"))
+    assert (await finder(client).async_find(METERS, bills))[0] == {}
 
 
 async def test_downloads_are_capped(pdf_reader, monkeypatch) -> None:
