@@ -224,3 +224,31 @@ async def test_options_need_tariffs_and_a_loaded_entry(
     await setup(hass, config_entry)
     flow = await hass.config_entries.options.async_init(config_entry.entry_id)
     assert (flow["type"], flow["reason"]) == (FlowResultType.ABORT, "no_tariffs")
+
+
+async def test_no_saving_while_a_dictation_may_be_in_doubt(
+    hass, aioclient_mock, config_entry, frozen
+) -> None:
+    two_tariffs(aioclient_mock)
+    await setup(hass, config_entry)
+    flow = await hass.config_entries.options.async_init(config_entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"meter": "E100"}
+    )
+    config_entry.runtime_data.remember_sent(("FH1", [("E100-1", 1)]))
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"tariff": "none"}
+    )
+    assert (flow["type"], flow["reason"]) == (FlowResultType.ABORT, "busy")
+    assert config_entry.options == {}
+
+
+async def test_earlier_choice_can_be_cleared_without_invoices(
+    hass, mvm, config_entry, frozen
+) -> None:
+    hass.config_entries.async_update_entry(
+        config_entry, options={"tariffs": {"E100": "Old"}}
+    )
+    await setup(hass, config_entry)
+    await choose(hass, config_entry, "automatic")
+    assert config_entry.options == {"tariffs": {}}

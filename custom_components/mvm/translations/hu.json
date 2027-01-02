@@ -297,7 +297,8 @@
     },
     "abort": {
       "not_loaded": "Az integráció most nincs betöltve.",
-      "no_tariffs": "Még nincs villanymérő vagy a számlákból kiolvasott tarifa."
+      "no_tariffs": "Még nincs villanymérő vagy a számlákból kiolvasott tarifa.",
+      "busy": "Az integráció most nem tölthető újra (diktálás vagy az MVM várakozást kért). Próbáld meg kicsit később."
     }
   },
   "selector": {

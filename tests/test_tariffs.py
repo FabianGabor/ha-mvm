@@ -596,3 +596,46 @@ async def test_a_match_is_kept_when_the_dates_move_on() -> None:
         "E1": "A1",
         "E2": "H",
     }
+
+
+async def test_same_day_and_one_tariff_matches_nothing() -> None:
+    day = date(2026, 11, 30)
+    meters = (read_meter("E1", day), read_meter("E2", day))
+    bills = dated(("a", 1, "2026.11.01-2026.11.30"))
+    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+
+
+async def test_no_date_match_beside_a_serial_match() -> None:
+    client = Client({"a": billing("E2", "A1"), "a-old": billing("", "A1")})
+    meters = (read_meter("E1", date(2026, 10, 31)), TWO_READ[1])
+    bills = dated(NOVEMBER[0], NOVEMBER[2])
+    assert (await finder(client).async_find(meters, bills))[0] == {"E2": "A1"}
+
+
+async def test_places_are_matched_apart() -> None:
+    # The invoices of the other place end on the days of each other's readings.
+    meters = (
+        read_meter("E1", date(2026, 11, 22)),
+        read_meter("E2", date(2026, 11, 30), "FH3"),
+    )
+    bills = invoices(
+        ("a", 9, "FH1"),
+        ("h", 8, "FH3"),
+        periods={"a": NOVEMBER[0][2], "h": NOVEMBER[1][2]},
+    )
+    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+
+
+async def test_no_date_match_while_invoices_are_unread(monkeypatch) -> None:
+    monkeypatch.setattr(tariffs_module, "_REQUESTS_PER_UPDATE", 3)
+    tariffs = finder(nameless())
+    assert (await tariffs.async_find(TWO_READ, dated(*NOVEMBER)))[0] == {}
+    found = (await tariffs.async_find(TWO_READ, dated(*NOVEMBER)))[0]
+    assert found == {"E1": "A1", "E2": "H"}
+
+
+async def test_period_format_hides_letters_and_digits() -> None:
+    bills = invoices(("a", 1, "FH1"), periods={"a": "Kovács J. utca 12."})
+    tariffs = finder(nameless())
+    await tariffs.async_find(TWO_READ, bills)
+    assert tariffs.report()["billing_period_formats"] == ["aaaaaa a. aaaa 99."]

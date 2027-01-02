@@ -16,7 +16,6 @@ from aiomvm import (
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
-    ConfigEntry,
     ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
@@ -35,6 +34,8 @@ from .const import CONF_REFRESH_TOKEN, CONF_TARIFFS, DOMAIN, LOGGER
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from .data import MvmConfigEntry
 
 CONF_REDIRECT_URL = "redirect_url"
 CONF_METER = "meter"
@@ -56,7 +57,7 @@ class MvmConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(
-        config_entry: ConfigEntry,  # noqa: ARG004
+        config_entry: MvmConfigEntry,  # noqa: ARG004
     ) -> MvmOptionsFlow:
         """Choose the tariffs of the meters."""
         return MvmOptionsFlow()
@@ -150,7 +151,9 @@ class MvmOptionsFlow(OptionsFlowWithReload):
             if meter.place.utility is Utility.ELECTRICITY
             for register in meter.registers
         }
-        if not meters or not coordinator.tariff_choices():
+        # An earlier choice can be changed even if no invoice shows a tariff now.
+        chosen = self.config_entry.options.get(CONF_TARIFFS)
+        if not meters or not (coordinator.tariff_choices() or chosen):
             return self.async_abort(reason="no_tariffs")
         options = [
             SelectOptionDict(
@@ -180,6 +183,9 @@ class MvmOptionsFlow(OptionsFlowWithReload):
         """Choose its tariff."""
         chosen = dict(self.config_entry.options.get(CONF_TARIFFS, {}))
         if user_input is not None:
+            # Saving reloads, which would lose the guard against sending twice.
+            if self.config_entry.runtime_data.busy():
+                return self.async_abort(reason="busy")
             tariff = user_input[CONF_TARIFF]
             if tariff == AUTOMATIC:
                 chosen.pop(self._serial, None)

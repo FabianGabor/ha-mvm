@@ -35,6 +35,7 @@ _MAX_REPORTED = 5
 _DATE = re.compile(r"(\d{4})[.-]\s?(\d\d)[.-]\s?(\d\d)")
 _DATES_OF_A_PERIOD = 2
 _DIGIT = re.compile(r"\d")
+_LETTER = re.compile(r"[^\W\d_]")
 
 
 def shareable(tariff: str, serials: set[str]) -> str:
@@ -94,6 +95,11 @@ def _period_end(billing_period: str | None) -> date | None:
         return None
 
 
+def _shape(text: str) -> str:
+    """Hide every letter and digit: diagnostics only need the format."""
+    return _DIGIT.sub("9", _LETTER.sub("a", text[:_MAX_TARIFF_LENGTH]))
+
+
 def _last_read(meters: tuple[Meter, ...], serials: set[str]) -> dict[str, date]:
     read: dict[str, date] = {}
     for meter in meters:
@@ -111,8 +117,9 @@ def _match_by_dates(
     """
     Give each meter the tariff whose newest invoice ends with its last reading.
 
-    Only if that tells the tariff of every one of the meters: one meter's reading
-    alone can fall on the last day of another meter's invoice.
+    Only if that tells every one of the meters its own, different tariff: one
+    meter's reading alone can fall on the last day of another meter's invoice.
+    Two meters with the same tariff have to be set by hand.
     """
     matched = {}
     for serial in serials:
@@ -120,7 +127,7 @@ def _match_by_dates(
         if len(tariffs) != 1:
             return {}
         matched[serial] = tariffs[0]
-    return matched
+    return matched if len(set(matched.values())) == len(matched) else {}
 
 
 def _billed_meters(invoice: Invoice, billing: BillingData) -> tuple[str, ...]:
@@ -233,8 +240,6 @@ class Tariffs:
         wanted = _serials(meters)
         places = {m.place.id for m in meters if m.place.utility is Utility.ELECTRICITY}
         billed: set[str] = set()
-        # The last day of the newest invoice of each tariff.
-        ends: dict[str, date] = {}
         requests = 0
         candidates = _newest_first(invoices, places)
         self._wanted = wanted
@@ -247,14 +252,9 @@ class Tariffs:
             "matching": sum(i.meter_serial in wanted for i in candidates),
         }
         self._invoice_fields = list(invoices.invoice_fields)
-        # Digits are hidden: only the shape of the text matters.
         self._periods = sorted(
-            {
-                _DIGIT.sub("9", i.billing_period[:_MAX_TARIFF_LENGTH])
-                for i in candidates
-                if i.billing_period
-            }
-        )
+            {_shape(i.billing_period) for i in candidates if i.billing_period}
+        )[:_MAX_REPORTED]
         for invoice in candidates:
             if wanted <= billed:
                 break
@@ -277,16 +277,42 @@ class Tariffs:
                 and len(short_tariff(tariff)) <= _MAX_TARIFF_LENGTH
             ):
                 known.update(dict.fromkeys(new, tariff))
-                end = _period_end(invoice.billing_period)
-                if end is not None:
-                    ends[tariff] = max(end, ends.get(tariff, end))
             else:
                 for serial in new:
                     known.pop(serial, None)
-        unbilled = wanted - billed
-        dated = _match_by_dates(_last_read(meters, unbilled), unbilled, ends)
-        self._dated = len(dated)
-        known.update(dated)
+        for place in places:
+            dated = self._dated_at(place, meters, candidates, billed)
+            self._dated += len(dated)
+            known.update(dated)
+
+    def _dated_at(
+        self,
+        place: str,
+        meters: tuple[Meter, ...],
+        candidates: list[Invoice],
+        billed: set[str],
+    ) -> dict[str, str]:
+        """
+        Match the meters of one place to its invoices by the dates.
+
+        Nothing is matched while an invoice of the place is still to be read, as
+        it may be the one that tells, or if an invoice named one of the meters.
+        """
+        serials = _serials(tuple(m for m in meters if m.place.id == place))
+        invoices = [i for i in candidates if i.place_id == place]
+        if serials & billed or any(i.number not in self._billing for i in invoices):
+            return {}
+        # The last day of the newest invoice of each tariff.
+        ends: dict[str, date] = {}
+        for invoice in invoices:
+            billing = self._billing[invoice.number]
+            end = _period_end(invoice.billing_period)
+            if billing is None or end is None or len(billing.tariffs) != 1:
+                continue
+            tariff = billing.tariffs[0]
+            if len(short_tariff(tariff)) <= _MAX_TARIFF_LENGTH:
+                ends[tariff] = max(end, ends.get(tariff, end))
+        return _match_by_dates(_last_read(meters, serials), serials, ends)
 
     async def _async_ask(self, number: str, *, last_resort: bool) -> None:
         try:

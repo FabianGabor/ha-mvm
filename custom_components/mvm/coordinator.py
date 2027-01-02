@@ -259,21 +259,23 @@ class MvmCoordinator(DataUpdateCoordinator[MvmData]):
                 )
             return await self._async_download()
 
+    def busy(self) -> bool:
+        """Tell if a reload now would forget something that still matters."""
+        # What was sent, and how long MVM wants no requests.
+        now = self.hass.loop.time()
+        return (
+            self.dictating
+            or self.retry_wait() > 0
+            or any(now < until for until in self._sent.values())
+        )
+
     def _rename(self, tariffs: dict[str, str]) -> None:
         """Reload when the tariffs differ from those in the names."""
         if self._named is None:
             self._named = tariffs
             return
         entry = self.config_entry
-        now = self.hass.loop.time()
-        # A reload forgets what was sent and how long MVM wants no requests.
-        busy = self.dictating or self.retry_wait() > 0
-        if (
-            tariffs != self._named
-            and entry is not None
-            and not busy
-            and not any(now < until for until in self._sent.values())
-        ):
+        if tariffs != self._named and entry is not None and not self.busy():
             self._named = tariffs
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
 

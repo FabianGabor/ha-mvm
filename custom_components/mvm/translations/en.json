@@ -297,7 +297,8 @@
     },
     "abort": {
       "not_loaded": "The integration is not loaded now.",
-      "no_tariffs": "There is no electricity meter or tariff read from the invoices yet."
+      "no_tariffs": "There is no electricity meter or tariff read from the invoices yet.",
+      "busy": "The integration cannot be reloaded now (a dictation, or MVM asked to wait). Try again a little later."
     }
   },
   "selector": {
