@@ -1,14 +1,18 @@
 # The Integration Quality Scale of Home Assistant; checked by scripts/check_quality_scale.py.
 rules:
   # bronze
-  action-setup: done
+  action-setup:
+    status: exempt
+    comment: The integration offers no actions for now (dictation is switched off).
   appropriate-polling: done
   brands: done
   common-modules: done
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
-  docs-actions: done
+  docs-actions:
+    status: exempt
+    comment: The integration offers no actions for now (dictation is switched off).
   docs-conditions:
     status: exempt
     comment: The integration has no conditions of its own.
@@ -26,7 +30,9 @@ rules:
   test-before-setup: done
   unique-config-entry: done
   # silver
-  action-exceptions: done
+  action-exceptions:
+    status: exempt
+    comment: The integration offers no actions for now (dictation is switched off).
   config-entry-unloading: done
   docs-configuration-parameters: done
   docs-installation-parameters: done

@@ -334,3 +334,10 @@ async def test_guesses_of_beta_8_are_deleted(
     hass_storage[old] = {"version": 1, "key": old, "data": {"E100": "A1"}}
     await setup(hass, config_entry)
     assert old not in hass_storage
+
+
+async def test_dictation_is_not_offered(hass, mvm, config_entry, frozen) -> None:
+    await setup(hass, config_entry)
+
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert not hass.services.has_service(DOMAIN, "report_reading")

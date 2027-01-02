@@ -125,6 +125,7 @@ def test_other_values_are_refused(value: object) -> None:
         _whole_number(value)
 
 
+@pytest.mark.usefixtures("dictation_enabled")
 async def test_registers_of_two_places_at_once(hass, mvm, config_entry, frozen) -> None:
     await setup(hass, config_entry)
     readings = {sensor(hass, "FH1_E100-1"): 12100, sensor(hass, "FH2_G200-1"): 4600}
@@ -133,6 +134,7 @@ async def test_registers_of_two_places_at_once(hass, mvm, config_entry, frozen) 
     assert error.value.translation_key == "different_places"
 
 
+@pytest.mark.usefixtures("dictation_enabled")
 async def test_admin_user_and_unloaded_entry(
     hass, mvm, config_entry, frozen, hass_admin_user: User
 ) -> None:
