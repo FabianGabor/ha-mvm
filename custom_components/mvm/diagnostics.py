@@ -72,6 +72,10 @@ async def async_get_config_entry_diagnostics(
                     "something_to_pay": None
                     if invoice.amount_due is None
                     else invoice.amount_due > 0,
+                    # A credit keeps the total from closing the other invoices.
+                    "credit": None
+                    if invoice.amount_due is None
+                    else invoice.amount_due < 0,
                     "past_due": None
                     if invoice.due_date is None
                     else invoice.due_date < dt_util.now().date(),

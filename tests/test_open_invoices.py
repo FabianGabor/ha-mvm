@@ -180,7 +180,14 @@ async def test_diagnostics_tell_why_invoices_count(
             "status": "NYITOTT",
             "settled": False,
             "something_to_pay": False,
+            "credit": False,
             "past_due": True,
         },
-        {"status": None, "settled": None, "something_to_pay": None, "past_due": None},
+        {
+            "status": None,
+            "settled": None,
+            "something_to_pay": None,
+            "credit": None,
+            "past_due": None,
+        },
     ]
