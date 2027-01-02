@@ -1,3 +1,5 @@
+<img alt="MVM integráció Home Assistanthoz. A rezsid, egy pillantásra: számlák, határidők, mérőállások az otthoni irányítópultodon. Nem hivatalos, közösségi integráció." src="https://raw.githubusercontent.com/FabianGabor/ha-mvm/beta/docs/images/fejlec.webp">
+
 # MVM integráció Home Assistanthoz
 
 **A villany- és gázszámláid, a határidők és a mérőállások egy helyen, az otthoni irányítópultodon.** Nem kell belépned az ügyfélfiókba, hogy megtudd, mennyit és meddig kell fizetned: egy egyszerű automatizálással a Home Assistant szólhat is, mielőtt lejárna.
