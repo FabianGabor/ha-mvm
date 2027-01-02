@@ -271,5 +271,41 @@
         }
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Set a tariff",
+        "description": "MVM does not say which tariff a meter has. The integration tries to match them by dates; you can override that here.",
+        "data": {
+          "meter": "Meter"
+        },
+        "data_description": {
+          "meter": "The meter with its place, serial number and current tariff."
+        }
+      },
+      "tariff": {
+        "title": "Tariff",
+        "description": "The tariff of the meter with serial number {serial}.",
+        "data": {
+          "tariff": "Tariff"
+        },
+        "data_description": {
+          "tariff": "Choose from the tariffs on your invoices."
+        }
+      }
+    },
+    "abort": {
+      "not_loaded": "The integration is not loaded now.",
+      "no_tariffs": "There is no electricity meter or tariff read from the invoices yet."
+    }
+  },
+  "selector": {
+    "tariff": {
+      "options": {
+        "automatic": "Automatic",
+        "none": "Do not show"
+      }
+    }
   }
 }

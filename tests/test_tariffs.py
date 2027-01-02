@@ -1,6 +1,7 @@
 """The tariffs from the explanations of the invoices."""
 
 import asyncio
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -10,6 +11,7 @@ from aiomvm import (
     Invoice,
     Invoices,
     Meter,
+    MeterReading,
     MvmAuthError,
     MvmConnectionError,
     MvmParseError,
@@ -48,7 +50,11 @@ METERS = (
 
 
 def invoices(
-    *items: tuple[str, int | None, str], available=None, meters=None, fields=()
+    *items: tuple[str, int | None, str],
+    available=None,
+    meters=None,
+    fields=(),
+    periods=None,
 ) -> Invoices:
     return Invoices(
         total_due=None,
@@ -61,7 +67,7 @@ def invoices(
                 due_date=None if day is None else date(2027, 1, day),
                 settled=None,
                 status=None,
-                billing_period=None,
+                billing_period=(periods or {}).get(number),
                 explanation_available=available,
                 meter_serial=(meters or {}).get(number),
             )
@@ -226,6 +232,8 @@ async def test_report_holds_no_serials_or_numbers() -> None:
         "electricity_meters": 2,
         "invoice_meter_numbers": {"named": 0, "matching": 0},
         "invoice_fields": [],
+        "billing_period_formats": [],
+        "matched_by_date": 0,
         "asked": 2,
         "unreadable": 1,
         "errors": ["refused"],
@@ -489,3 +497,102 @@ async def test_long_name_with_a_short_code_counts() -> None:
     client = Client({"1": billing("E1", name)})
     bills = invoices(("1", 1, "FH1"))
     assert (await finder(client).async_find(METERS, bills))[0] == {"E1": name}
+
+
+def read_meter(serial: str, read_on: date | None, place: str = "FH1") -> Meter:
+    found = meter(place, Utility.ELECTRICITY, serial)
+    reading = None if read_on is None else MeterReading(1, read_on, None)
+    registers = tuple(replace(r, last_reading=reading) for r in found.registers)
+    return replace(found, registers=registers)
+
+
+def dated(*items: tuple[str, int, str]) -> Invoices:
+    """Invoices as number, due day and billing period."""
+    return invoices(
+        *((number, day, "FH1") for number, day, _ in items),
+        periods={number: period for number, _, period in items},
+    )
+
+
+TWO_READ = (
+    read_meter("E1", date(2026, 11, 30)),
+    read_meter("E2", date(2026, 11, 22)),
+)
+NOVEMBER = (
+    ("a", 22, "2026.11.01-2026.11.30"),
+    ("h", 15, "2026. 11. 02. - 2026. 11. 22."),
+    ("a-old", 10, "2026.10.01-2026.10.31"),
+    ("h-old", 5, "2026.10.02-2026.11.01"),
+)
+NAMES = {"a": "A1", "h": "H", "a-old": "A1", "h-old": "H"}
+
+
+def nameless() -> Client:
+    return Client({number: billing("", name) for number, name in NAMES.items()})
+
+
+async def test_tariffs_are_matched_by_the_dates_of_the_readings() -> None:
+    tariffs = finder(nameless())
+    assert (await tariffs.async_find(TWO_READ, dated(*NOVEMBER)))[0] == {
+        "E1": "A1",
+        "E2": "H",
+    }
+    report = tariffs.report()
+    assert report["matched_by_date"] == 2
+    assert report["billing_period_formats"] == [
+        "9999. 99. 99. - 9999. 99. 99.",
+        "9999.99.99-9999.99.99",
+    ]
+    assert tariffs.choices() == ["A1", "H"]
+
+
+async def test_one_matching_meter_alone_proves_nothing() -> None:
+    # The first meter was read on the last day of the other one's older invoice.
+    meters = (
+        read_meter("E1", date(2026, 11, 1)),
+        read_meter("E2", date(2026, 10, 14)),
+    )
+    bills = dated(*NOVEMBER[2:])
+    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+
+
+async def test_only_the_newest_invoice_of_a_tariff_counts() -> None:
+    meters = (
+        read_meter("E1", date(2026, 10, 31)),
+        read_meter("E2", date(2026, 11, 22)),
+    )
+    assert (await finder(nameless()).async_find(meters, dated(*NOVEMBER)))[0] == {}
+
+
+@pytest.mark.parametrize(
+    ("period", "read_on"),
+    [
+        ("2026.11.", date(2026, 11, 30)),
+        (None, date(2026, 11, 30)),
+        ("2026.11.01-2026.11.31", date(2026, 11, 30)),
+        ("2026.11.01-2026.11.30", None),
+    ],
+)
+async def test_no_match_without_both_dates(period, read_on) -> None:
+    bills = invoices(("a", 1, "FH1"), periods={"a": period})
+    meters = (read_meter("E1", read_on),)
+    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+
+
+async def test_same_day_and_different_tariffs_match_nothing() -> None:
+    day = date(2026, 11, 30)
+    meters = (read_meter("E1", day), read_meter("E2", day))
+    period = "2026.11.01-2026.11.30"
+    bills = dated(("a", 2, period), ("h", 1, period))
+    assert (await finder(nameless()).async_find(meters, bills))[0] == {}
+
+
+async def test_a_match_is_kept_when_the_dates_move_on() -> None:
+    store = Store()
+    tariffs = finder(nameless(), store)
+    await tariffs.async_find(TWO_READ, dated(*NOVEMBER))
+    later = (read_meter("E1", date(2026, 12, 31)), TWO_READ[1])
+    assert (await tariffs.async_find(later, dated(*NOVEMBER)))[0] == {
+        "E1": "A1",
+        "E2": "H",
+    }

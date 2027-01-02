@@ -11,22 +11,36 @@ from aiomvm import (
     MvmError,
     MvmRedirectError,
     Tokens,
+    Utility,
 )
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
+    ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
+    OptionsFlowWithReload,
 )
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import TextSelector
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    TextSelector,
+)
 
-from .const import CONF_REFRESH_TOKEN, DOMAIN, LOGGER
+from .const import CONF_REFRESH_TOKEN, CONF_TARIFFS, DOMAIN, LOGGER
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 CONF_REDIRECT_URL = "redirect_url"
+CONF_METER = "meter"
+CONF_TARIFF = "tariff"
+AUTOMATIC = "automatic"
+NO_TARIFF = "none"
 _SCHEMA = vol.Schema({vol.Required(CONF_REDIRECT_URL): TextSelector()})
 
 
@@ -38,6 +52,14 @@ class MvmConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Prepare one login attempt for the whole flow."""
         self._request = AuthorizationRequest.create()
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: ConfigEntry,  # noqa: ARG004
+    ) -> MvmOptionsFlow:
+        """Choose the tariffs of the meters."""
+        return MvmOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -105,3 +127,84 @@ class MvmConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_update_reload_and_abort(entry, data=data)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title=tokens.username or "MVM", data=data)
+
+
+class MvmOptionsFlow(OptionsFlowWithReload):
+    """Let the user tell the tariff of a meter, which MVM does not."""
+
+    _serial: str
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the meter."""
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        if user_input is not None:
+            self._serial = user_input[CONF_METER]
+            return await self.async_step_tariff()
+        coordinator = self.config_entry.runtime_data
+        meters = {
+            register.meter_serial: meter.place.name or meter.place.address
+            for meter in coordinator.data.meters or ()
+            if meter.place.utility is Utility.ELECTRICITY
+            for register in meter.registers
+        }
+        if not meters or not coordinator.tariff_choices():
+            return self.async_abort(reason="no_tariffs")
+        options = [
+            SelectOptionDict(
+                value=serial,
+                label=", ".join(
+                    part
+                    for part in (place, serial, coordinator.data.tariffs.get(serial))
+                    if part
+                ),
+            )
+            for serial, place in meters.items()
+        ]
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_METER): SelectSelector(
+                        SelectSelectorConfig(options=options)
+                    )
+                }
+            ),
+        )
+
+    async def async_step_tariff(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose its tariff."""
+        chosen = dict(self.config_entry.options.get(CONF_TARIFFS, {}))
+        if user_input is not None:
+            tariff = user_input[CONF_TARIFF]
+            if tariff == AUTOMATIC:
+                chosen.pop(self._serial, None)
+            else:
+                chosen[self._serial] = "" if tariff == NO_TARIFF else tariff
+            return self.async_create_entry(
+                data={**self.config_entry.options, CONF_TARIFFS: chosen}
+            )
+        choices = self.config_entry.runtime_data.tariff_choices()
+        current = chosen.get(self._serial)
+        default = AUTOMATIC if current is None else current or NO_TARIFF
+        # A tariff chosen earlier stays offered, even if no invoice shows it now.
+        if current and current not in choices:
+            choices.append(current)
+        return self.async_show_form(
+            step_id="tariff",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_TARIFF, default=default): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[AUTOMATIC, NO_TARIFF, *choices],
+                            translation_key="tariff",
+                        )
+                    )
+                }
+            ),
+            description_placeholders={"serial": self._serial},
+        )

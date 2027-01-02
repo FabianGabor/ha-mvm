@@ -271,5 +271,41 @@
         }
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tarifa beállítása",
+        "description": "Az MVM nem adja meg, melyik tarifa melyik mérőé. Az integráció a dátumok alapján próbálja párosítani; itt felülírhatod.",
+        "data": {
+          "meter": "Mérő"
+        },
+        "data_description": {
+          "meter": "A mérő a felhasználási helyével, gyári számával és jelenlegi tarifájával."
+        }
+      },
+      "tariff": {
+        "title": "Tarifa",
+        "description": "A(z) {serial} gyári számú mérő tarifája.",
+        "data": {
+          "tariff": "Tarifa"
+        },
+        "data_description": {
+          "tariff": "A számláidon szereplő tarifák közül választhatsz."
+        }
+      }
+    },
+    "abort": {
+      "not_loaded": "Az integráció most nincs betöltve.",
+      "no_tariffs": "Még nincs villanymérő vagy a számlákból kiolvasott tarifa."
+    }
+  },
+  "selector": {
+    "tariff": {
+      "options": {
+        "automatic": "Automatikus",
+        "none": "Ne jelenjen meg"
+      }
+    }
   }
 }
