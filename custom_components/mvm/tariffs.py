@@ -79,6 +79,17 @@ def _newest_first(invoices: Invoices, places: set[str]) -> list[Invoice]:
     )
 
 
+def _billed_meters(invoice: Invoice, billing: BillingData) -> tuple[str, ...]:
+    """
+    Return the serials of the meters that the invoice bills.
+
+    The explanation may list none; the invoice list names the meter then.
+    """
+    if billing.meter_serials:
+        return billing.meter_serials
+    return () if invoice.meter_serial is None else (invoice.meter_serial,)
+
+
 class Tariffs:
     """
     The tariffs of the meters, read from the explanations of the invoices.
@@ -98,6 +109,8 @@ class Tariffs:
         self._flags: dict[str, int] = {}
         self._wanted: set[str] = set()
         self._errors: set[str] = set()
+        self._numbered: dict[str, int] = {}
+        self._invoice_fields: list[str] = []
 
     def report(self) -> dict[str, Any]:
         """Tell what the explanations held, without serials or numbers."""
@@ -105,6 +118,8 @@ class Tariffs:
         return {
             "invoices_by_explanation_flag": self._flags,
             "electricity_meters": len(self._wanted),
+            "invoice_meter_numbers": self._numbered,
+            "invoice_fields": self._invoice_fields,
             "asked": len(self._billing),
             "unreadable": len(self._billing) - len(answers),
             "errors": sorted(self._errors),
@@ -168,6 +183,11 @@ class Tariffs:
         self._flags = dict(
             Counter(str(i.explanation_available).lower() for i in candidates)
         )
+        self._numbered = {
+            "named": sum(i.meter_serial is not None for i in candidates),
+            "matching": sum(i.meter_serial in wanted for i in candidates),
+        }
+        self._invoice_fields = list(invoices.invoice_fields)
         for invoice in candidates:
             if wanted <= billed:
                 return
@@ -182,7 +202,7 @@ class Tariffs:
             billing = self._billing[invoice.number]
             if billing is None or not billing.tariffs:
                 continue
-            new = wanted.intersection(billing.meter_serials) - billed
+            new = wanted.intersection(_billed_meters(invoice, billing)) - billed
             billed |= new
             tariff = billing.tariffs[0]
             if len(billing.tariffs) == 1 and len(tariff) <= _MAX_TARIFF_LENGTH:
