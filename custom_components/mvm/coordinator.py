@@ -71,22 +71,40 @@ class MvmData:
 
     def open_invoices(self, place_id: str | None = None) -> list[Invoice]:
         """Return the invoices still to be paid, of one place or of all."""
-        if self.invoices is None:
-            return []
-        return [
-            invoice
-            for invoice in self.invoices.invoices
-            if invoice.settled is False and place_id in (None, invoice.place_id)
-        ]
+        return self._unpaid(settled=False, place_id=place_id)
 
     def unknown_invoices(self, place_id: str | None = None) -> list[Invoice]:
         """Return the invoices that may or may not be paid."""
+        return self._unpaid(settled=None, place_id=place_id)
+
+    def _unpaid(self, *, settled: bool | None, place_id: str | None) -> list[Invoice]:
+        """
+        Return the invoices of a state on which something may be left to pay.
+
+        MVM leaves some unsettled although nothing is to be paid: those of zero or
+        of a credit, those whose payment is under way, and any of them while it
+        says the account owes nothing. The latter is not trusted beside an unsettled
+        credit: the total may set it off against a debt that is still to be paid.
+        """
         if self.invoices is None:
+            return []
+        total = self.invoices.total_due
+        if (
+            total is not None
+            and total <= 0
+            and not any(
+                i.settled is not True and i.amount_due is not None and i.amount_due < 0
+                for i in self.invoices.invoices
+            )
+        ):
             return []
         return [
             invoice
             for invoice in self.invoices.invoices
-            if invoice.settled is None and place_id in (None, invoice.place_id)
+            if invoice.settled is settled
+            and invoice.status != _PAYMENT_UNDER_WAY
+            and place_id in (None, invoice.place_id)
+            and (invoice.amount_due is None or invoice.amount_due > 0)
         ]
 
 
@@ -94,6 +112,8 @@ class MvmData:
 _MIN_RETRY_SECONDS = 60
 # How long values that may have been recorded are not sent again.
 _SENT_BLOCK_SECONDS = 600
+# MVM's status of an invoice whose payment is not booked yet.
+_PAYMENT_UNDER_WAY = "FOLYAMATBAN"
 
 type Target = tuple[str, list[tuple[str, int]]]
 
