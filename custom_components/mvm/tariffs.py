@@ -13,6 +13,7 @@ from aiomvm import (
     MvmRateLimitError,
     MvmRejectedError,
     Utility,
+    parse_invoice_pdf,
 )
 from homeassistant.helpers.storage import Store
 
@@ -25,6 +26,9 @@ if TYPE_CHECKING:
 
 # Only electricity invoices name tariffs, each needs a request of its own.
 _REQUESTS_PER_UPDATE = 6
+# A PDF is much larger than an answer, and one per meter is enough.
+_PDFS_PER_UPDATE = 4
+_PDF_ATTEMPTS = 3
 _SECONDS_PER_UPDATE = 30
 # Longer texts are descriptions that would not fit into a name.
 _MAX_TARIFF_LENGTH = 40
@@ -32,10 +36,6 @@ _MAX_TARIFF_LENGTH = 40
 _MAX_CODE_LENGTH = 20
 _NUMBER = re.compile(r"\d{4}")
 _MAX_REPORTED = 5
-_DATE = re.compile(r"(\d{4})[.-]\s?(\d\d)[.-]\s?(\d\d)")
-_DATES_OF_A_PERIOD = 2
-_DIGIT = re.compile(r"\d")
-_LETTER = re.compile(r"[^\W\d_]")
 
 
 def shareable(tariff: str, serials: set[str]) -> str:
@@ -55,7 +55,8 @@ def shareable(tariff: str, serials: set[str]) -> str:
 
 def tariff_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str]]:
     """Return where the tariffs of an account are remembered."""
-    return Store(hass, 1, f"{DOMAIN}.{entry_id}.tariffs")
+    # Not ".tariffs": beta 8 kept guesses from dates there, which must not stay.
+    return Store(hass, 1, f"{DOMAIN}.{entry_id}.meter_tariffs")
 
 
 def _serials(meters: tuple[Meter, ...]) -> set[str]:
@@ -84,59 +85,13 @@ def _newest_first(invoices: Invoices, places: set[str]) -> list[Invoice]:
     )
 
 
-def _period_end(billing_period: str | None) -> date | None:
-    """Return the last day of a billing period given as two dates."""
-    found = _DATE.findall(billing_period or "")
-    if len(found) != _DATES_OF_A_PERIOD:
-        return None
-    try:
-        return date(*(int(part) for part in found[-1]))
-    except ValueError:
-        return None
-
-
-def _shape(text: str) -> str:
-    """Hide every letter and digit: diagnostics only need the format."""
-    return _DIGIT.sub("9", _LETTER.sub("a", text[:_MAX_TARIFF_LENGTH]))
-
-
-def _last_read(meters: tuple[Meter, ...], serials: set[str]) -> dict[str, date]:
-    read: dict[str, date] = {}
-    for meter in meters:
-        for register in meter.registers:
-            serial = register.meter_serial
-            reading = register.last_reading
-            if serial in serials and reading and reading.read_on:
-                read[serial] = max(reading.read_on, read.get(serial, date.min))
-    return read
-
-
-def _match_by_dates(
-    read: dict[str, date], serials: set[str], ends: dict[str, date]
-) -> dict[str, str]:
-    """
-    Give each meter the tariff whose newest invoice ends with its last reading.
-
-    Only if that tells every one of the meters its own, different tariff: one
-    meter's reading alone can fall on the last day of another meter's invoice.
-    Two meters with the same tariff have to be set by hand.
-    """
-    matched = {}
-    for serial in serials:
-        tariffs = [t for t, end in ends.items() if end == read.get(serial)]
-        if len(tariffs) != 1:
-            return {}
-        matched[serial] = tariffs[0]
-    return matched if len(set(matched.values())) == len(matched) else {}
-
-
-def _billed_meters(invoice: Invoice, billing: BillingData) -> tuple[str, ...]:
+def _billed_meters(invoice: Invoice, billing: BillingData | None) -> tuple[str, ...]:
     """
     Return the serials of the meters that the invoice bills.
 
-    The explanation may list none; the invoice list names the meter then.
+    The explanation may list none; the invoice list or the PDF may name them.
     """
-    if billing.meter_serials:
+    if billing is not None and billing.meter_serials:
         return billing.meter_serials
     return () if invoice.meter_serial is None else (invoice.meter_serial,)
 
@@ -145,9 +100,10 @@ class Tariffs:
     """
     The tariffs of the meters, read from the explanations of the invoices.
 
-    An invoice never changes, so it is asked about once while loaded. What was
-    found is stored, so that the names are right from the start and a failure
-    takes nothing away.
+    The explanation of an invoice gives the tariff but usually not the meter,
+    which its PDF does. An invoice never changes, so each is read once while
+    loaded. What was found is stored, so that the names are right from the start
+    and a failure takes nothing away.
     """
 
     def __init__(self, client: MvmClient, store: Store[dict[str, str]]) -> None:
@@ -162,13 +118,14 @@ class Tariffs:
         self._errors: set[str] = set()
         self._numbered: dict[str, int] = {}
         self._invoice_fields: list[str] = []
-        self._periods: list[str] = []
-        self._dated = 0
+        # What the PDFs of the invoices name; their text is not kept.
+        self._pdfs: dict[str, BillingData | None] = {}
+        self._failures: Counter[str] = Counter()
 
     def choices(self) -> list[str]:
         """Return the tariffs seen on the invoices, for choosing by hand."""
         seen = set((self._known or {}).values())
-        for billing in self._billing.values():
+        for billing in (*self._billing.values(), *self._pdfs.values()):
             if billing is not None:
                 seen.update(billing.tariffs)
         return sorted(t for t in seen if len(short_tariff(t)) <= _MAX_TARIFF_LENGTH)
@@ -181,8 +138,17 @@ class Tariffs:
             "electricity_meters": len(self._wanted),
             "invoice_meter_numbers": self._numbered,
             "invoice_fields": self._invoice_fields,
-            "billing_period_formats": self._periods,
-            "matched_by_date": self._dated,
+            "pdfs": [
+                None
+                if pdf is None
+                else {
+                    "matching_meters": len(pdf.meter_serials),
+                    "tariffs": [
+                        shareable(t, self._wanted) for t in pdf.tariffs[:_MAX_REPORTED]
+                    ],
+                }
+                for pdf in self._pdfs.values()
+            ],
             "asked": len(self._billing),
             "unreadable": len(self._billing) - len(answers),
             "errors": sorted(self._errors),
@@ -241,9 +207,9 @@ class Tariffs:
         places = {m.place.id for m in meters if m.place.utility is Utility.ELECTRICITY}
         billed: set[str] = set()
         requests = 0
+        downloads = 0
         candidates = _newest_first(invoices, places)
         self._wanted = wanted
-        self._dated = 0
         self._flags = dict(
             Counter(str(i.explanation_available).lower() for i in candidates)
         )
@@ -252,9 +218,6 @@ class Tariffs:
             "matching": sum(i.meter_serial in wanted for i in candidates),
         }
         self._invoice_fields = list(invoices.invoice_fields)
-        self._periods = sorted(
-            {_shape(i.billing_period) for i in candidates if i.billing_period}
-        )[:_MAX_REPORTED]
         for invoice in candidates:
             if wanted <= billed:
                 break
@@ -267,52 +230,51 @@ class Tariffs:
                     last_resort=invoice.explanation_available is False,
                 )
             billing = self._billing[invoice.number]
-            if billing is None or not billing.tariffs:
+            tariffs = () if billing is None else billing.tariffs
+            serials = _billed_meters(invoice, billing)
+            # The invoice list may number meters in another way than the meters.
+            if not wanted.intersection(serials):
+                if invoice.number not in self._pdfs:
+                    # An older invoice must not decide while this one is unread.
+                    if downloads == _PDFS_PER_UPDATE:
+                        break
+                    downloads += 1
+                    await self._async_read_pdf(invoice, wanted)
+                if (pdf := self._pdfs[invoice.number]) is None:
+                    continue
+                serials, tariffs = pdf.meter_serials, tariffs or pdf.tariffs
+            if not tariffs:
                 continue
-            new = wanted.intersection(_billed_meters(invoice, billing)) - billed
+            new = wanted.intersection(serials) - billed
             billed |= new
-            tariff = billing.tariffs[0]
-            if (
-                len(billing.tariffs) == 1
-                and len(short_tariff(tariff)) <= _MAX_TARIFF_LENGTH
-            ):
+            tariff = tariffs[0]
+            if len(tariffs) == 1 and len(short_tariff(tariff)) <= _MAX_TARIFF_LENGTH:
                 known.update(dict.fromkeys(new, tariff))
             else:
                 for serial in new:
                     known.pop(serial, None)
-        for place in places:
-            dated = self._dated_at(place, meters, candidates, billed)
-            self._dated += len(dated)
-            known.update(dated)
 
-    def _dated_at(
-        self,
-        place: str,
-        meters: tuple[Meter, ...],
-        candidates: list[Invoice],
-        billed: set[str],
-    ) -> dict[str, str]:
-        """
-        Match the meters of one place to its invoices by the dates.
-
-        Nothing is matched while an invoice of the place is still to be read, as
-        it may be the one that tells, or if an invoice named one of the meters.
-        """
-        serials = _serials(tuple(m for m in meters if m.place.id == place))
-        invoices = [i for i in candidates if i.place_id == place]
-        if serials & billed or any(i.number not in self._billing for i in invoices):
-            return {}
-        # The last day of the newest invoice of each tariff.
-        ends: dict[str, date] = {}
-        for invoice in invoices:
-            billing = self._billing[invoice.number]
-            end = _period_end(invoice.billing_period)
-            if billing is None or end is None or len(billing.tariffs) != 1:
-                continue
-            tariff = billing.tariffs[0]
-            if len(short_tariff(tariff)) <= _MAX_TARIFF_LENGTH:
-                ends[tariff] = max(end, ends.get(tariff, end))
-        return _match_by_dates(_last_read(meters, serials), serials, ends)
+    async def _async_read_pdf(self, invoice: Invoice, serials: set[str]) -> None:
+        number = invoice.number
+        try:
+            data = await self._client.async_get_invoice_pdf(number)
+            # Reading a PDF takes seconds and must not hold the event loop.
+            self._pdfs[number] = await asyncio.to_thread(
+                parse_invoice_pdf, data, serials
+            )
+        except (MvmParseError, MvmRejectedError) as err:
+            self._errors.add(str(err))
+            LOGGER.debug("An invoice has no readable PDF: %s", err)
+            self._pdfs[number] = None
+        except MvmRateLimitError:
+            raise
+        except MvmConnectionError as err:
+            # One PDF that never arrives must not hold back the others for good.
+            self._failures[number] += 1
+            if self._failures[number] < _PDF_ATTEMPTS:
+                raise
+            self._errors.add(str(err))
+            self._pdfs[number] = None
 
     async def _async_ask(self, number: str, *, last_resort: bool) -> None:
         try:

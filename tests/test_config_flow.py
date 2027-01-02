@@ -24,6 +24,7 @@ from .conftest import (
     BILLING_URL,
     INVOICES_URL,
     METERS_URL,
+    PDF_URL,
     PROFILES_URL,
     SUBJECT,
     invoices_payload,
@@ -160,6 +161,7 @@ def two_tariffs(mock) -> None:
     mock.post(METERS_URL, json=meters_payload())
     mock.get(INVOICES_URL, json=invoices_payload())
     mock.get(BILLING_URL, json={"partnerAdatok": {"tarifaList": ['ESZ "A1"']}})
+    mock.post(PDF_URL, status=404)
 
 
 def friendly_name(hass) -> str:
@@ -252,3 +254,19 @@ async def test_earlier_choice_can_be_cleared_without_invoices(
     await setup(hass, config_entry)
     await choose(hass, config_entry, "automatic")
     assert config_entry.options == {"tariffs": {}}
+
+
+async def test_tariff_step_needs_a_loaded_entry(
+    hass, aioclient_mock, config_entry, frozen
+) -> None:
+    two_tariffs(aioclient_mock)
+    await setup(hass, config_entry)
+    flow = await hass.config_entries.options.async_init(config_entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"meter": "E100"}
+    )
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"tariff": "none"}
+    )
+    assert (flow["type"], flow["reason"]) == (FlowResultType.ABORT, "not_loaded")
