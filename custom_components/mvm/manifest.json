@@ -1,14 +1,22 @@
 {
   "domain": "mvm",
   "name": "MVM",
-  "categories": ["energy.meters_monitoring"],
-  "codeowners": ["@FabianGabor"],
+  "categories": [
+    "energy.meters_monitoring"
+  ],
+  "codeowners": [
+    "@FabianGabor"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/FabianGabor/ha-mvm",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/FabianGabor/ha-mvm/issues",
-  "loggers": ["aiomvm"],
-  "requirements": ["aiomvm==2027.1.0"],
-  "version": "2027.1.0"
+  "loggers": [
+    "aiomvm"
+  ],
+  "requirements": [
+    "aiomvm==2027.1.0"
+  ],
+  "version": "2027.1.0-beta.11"
 }
