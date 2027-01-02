@@ -30,6 +30,10 @@ _REQUESTS_PER_UPDATE = 6
 _PDFS_PER_UPDATE = 4
 _PDF_ATTEMPTS = 3
 _SECONDS_PER_UPDATE = 30
+# Below the limits of the request and of the update, so that a download which
+# hangs counts as a failure before either of them cancels it.
+_SECONDS_PER_PDF = 20
+_PDF_TIMED_OUT = "An invoice PDF took too long"
 # Longer texts are descriptions that would not fit into a name.
 _MAX_TARIFF_LENGTH = 40
 # What diagnostics show: short texts without long numbers, and not too many.
@@ -212,7 +216,7 @@ class Tariffs:
         places = {m.place.id for m in meters if m.place.utility is Utility.ELECTRICITY}
         billed: set[str] = set()
         requests = 0
-        downloads = 0
+        pdfs: Counter[bool] = Counter()
         candidates = _newest_first(invoices, places)
         self._wanted = wanted
         self._flags = dict(
@@ -239,12 +243,8 @@ class Tariffs:
             serials = _billed_meters(invoice, billing)
             # The invoice list may number meters in another way than the meters.
             if not wanted.intersection(serials):
-                if invoice.number not in self._pdfs:
-                    # An older invoice must not decide while this one is unread.
-                    if downloads == _PDFS_PER_UPDATE:
-                        break
-                    downloads += 1
-                    await self._async_read_pdf(invoice, wanted)
+                if not await self._async_download(invoice, wanted, pdfs):
+                    break
                 if (pdf := self._pdfs.get(invoice.number)) is None:
                     continue
                 serials, tariffs = pdf.meter_serials, tariffs or pdf.tariffs
@@ -259,10 +259,30 @@ class Tariffs:
                 for serial in new:
                     known.pop(serial, None)
 
+    async def _async_download(
+        self, invoice: Invoice, serials: set[str], spent: Counter[bool]
+    ) -> bool:
+        """Read the PDF if this update may; say whether older ones may decide."""
+        if invoice.number in self._pdfs:
+            return True
+        # One that keeps failing gets one try per update of its own, or a few
+        # of them would use up the downloads for good.
+        failing = self._failures[invoice.number] >= _PDF_ATTEMPTS
+        if spent[failing] < (1 if failing else _PDFS_PER_UPDATE):
+            spent[failing] += 1
+            await self._async_read_pdf(invoice, serials)
+            return True
+        # An older invoice must not decide while this one is unread.
+        return failing
+
     async def _async_read_pdf(self, invoice: Invoice, serials: set[str]) -> None:
         number = invoice.number
         try:
-            data = await self._client.async_get_invoice_pdf(number)
+            try:
+                async with asyncio.timeout(_SECONDS_PER_PDF):
+                    data = await self._client.async_get_invoice_pdf(number)
+            except TimeoutError as err:
+                raise MvmConnectionError(_PDF_TIMED_OUT) from err
             # Reading a PDF takes seconds and must not hold the event loop.
             self._pdfs[number] = await asyncio.to_thread(
                 parse_invoice_pdf, data, serials

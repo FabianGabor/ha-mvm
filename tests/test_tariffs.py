@@ -653,3 +653,44 @@ async def test_downloads_are_capped(pdf_reader, monkeypatch) -> None:
     bills = invoices(*NEWEST)
     assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1"}
     assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}
+
+
+async def test_failing_pdfs_do_not_use_up_the_downloads(
+    pdf_reader, monkeypatch
+) -> None:
+    monkeypatch.setattr(tariffs_module, "_PDFS_PER_UPDATE", 2)
+    client = pdf_reader(
+        nameless(
+            {
+                "a": MvmConnectionError("down"),
+                "h": MvmConnectionError("down"),
+                "a-old": "E1",
+                "h-old": "E2",
+            }
+        )
+    )
+    tariffs = finder(client)
+    bills = invoices(*NEWEST)
+    for _ in range(10):
+        found = (await tariffs.async_find(METERS, bills))[0]
+    assert found == {"E1": "A1", "E2": "H"}
+
+
+async def test_pdf_download_that_hangs_counts_as_a_failure(
+    pdf_reader, monkeypatch
+) -> None:
+    monkeypatch.setattr(tariffs_module, "_SECONDS_PER_PDF", 0.01)
+    client = pdf_reader(nameless({"h": "E2"}))
+    download = client.async_get_invoice_pdf
+
+    async def hang_on_the_newest(number: str) -> bytes:
+        if number == "a":
+            await asyncio.sleep(10)
+        return await download(number)
+
+    client.async_get_invoice_pdf = hang_on_the_newest
+    tariffs = finder(client)
+    bills = invoices(*NEWEST[:2])
+    for _ in range(3):
+        found = (await tariffs.async_find(METERS, bills))[0]
+    assert found == {"E2": "H"}
