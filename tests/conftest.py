@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from aiomvm.const import API_URL, TOKEN_URL
 from homeassistant.core import HomeAssistant
+from homeassistant.loader import async_get_integration
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
@@ -181,7 +182,28 @@ def frozen(freezer: Any) -> Any:
     return freezer
 
 
+async def install_version(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, version: str | None
+) -> None:
+    """
+    Pretend that this version is installed.
+
+    The release workflow runs the tests with the version to be released, so a
+    test must not depend on the one in the manifest file.
+    """
+    integration = await async_get_integration(hass, DOMAIN)
+    if version is None:
+        monkeypatch.delitem(integration.manifest, "version")
+    else:
+        monkeypatch.setitem(integration.manifest, "version", version)
+    integration.__dict__.pop("version", None)
+
+
 @pytest.fixture
-def dictation_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Offer the dictation action, which is switched off by default."""
-    monkeypatch.setattr("custom_components.mvm.DICTATION_ENABLED", True)
+async def dictation_enabled(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    enable_custom_integrations: None,
+) -> None:
+    """Install a beta, which is what offers the dictation action."""
+    await install_version(hass, monkeypatch, "2027.1.1-beta.1")

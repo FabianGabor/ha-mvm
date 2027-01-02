@@ -1,6 +1,8 @@
 """Setup, entities, diagnostics and the calendar."""
 
+import importlib.util
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from aiomvm import BillingData
@@ -18,7 +20,12 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
-from custom_components.mvm.const import CONF_REFRESH_TOKEN, DOMAIN, UPDATE_INTERVAL
+from custom_components.mvm.const import (
+    CONF_REFRESH_TOKEN,
+    DOMAIN,
+    UPDATE_INTERVAL,
+    dictation_offered,
+)
 from custom_components.mvm.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import (
@@ -28,6 +35,7 @@ from .conftest import (
     PDF_URL,
     PROFILES_URL,
     SUBJECT,
+    install_version,
     invoices_payload,
     meters_payload,
     token_response,
@@ -336,8 +344,41 @@ async def test_guesses_of_beta_8_are_deleted(
     assert old not in hass_storage
 
 
-async def test_dictation_is_not_offered(hass, mvm, config_entry, frozen) -> None:
+@pytest.mark.parametrize(
+    ("version", "offered"),
+    [
+        ("2027.1.1-beta.1", True),
+        ("2027.12.0-beta.12", True),
+        ("2027.1.1", False),
+        ("2027.10.0", False),
+        (None, False),
+    ],
+)
+async def test_only_betas_offer_dictation(
+    hass, mvm, config_entry, frozen, monkeypatch, version, offered
+) -> None:
+    await install_version(hass, monkeypatch, version)
+
     await setup(hass, config_entry)
 
     assert config_entry.state is ConfigEntryState.LOADED
-    assert not hass.services.has_service(DOMAIN, "report_reading")
+    assert hass.services.has_service(DOMAIN, "report_reading") is offered
+
+
+@pytest.mark.parametrize(
+    "version",
+    ["", "beta", "2027.1.1-beta", "2027.1.1-beta.", "2027.1.1-beta.1.2", "2027.1.1b1"],
+)
+def test_other_versions_are_not_betas(version: str) -> None:
+    assert not dictation_offered(version)
+
+
+def test_the_release_workflow_names_betas_so_that_they_offer_dictation() -> None:
+    path = Path(__file__).resolve().parents[1] / "scripts" / "next_version.py"
+    spec = importlib.util.spec_from_file_location("next_version", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    tags = ["2027.1.0"]
+
+    assert dictation_offered(module.next_version(tags, 2027, 1, "beta"))
+    assert not dictation_offered(module.next_version(tags, 2027, 1, "stable"))

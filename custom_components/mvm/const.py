@@ -1,5 +1,6 @@
 """Constants of the MVM integration."""
 
+import re
 from datetime import timedelta
 from logging import getLogger
 from typing import Final
@@ -17,6 +18,12 @@ MANUFACTURER: Final = "MVM"
 # The tariffs chosen by hand, by meter serial; an empty text shows none.
 CONF_TARIFFS = "tariffs"
 
-# Dictation has not been tried with a real account yet, so the action is not
-# offered. The tests of the action switch this on.
-DICTATION_ENABLED = False
+
+# Dictation has not been tried with a real account yet, so only beta releases
+# offer the action. The release workflow writes the version into the manifest.
+_BETA_VERSION: Final = re.compile(r"-beta\.\d+$")
+
+
+def dictation_offered(version: str | None) -> bool:
+    """Tell whether this version of the integration offers dictation."""
+    return version is not None and _BETA_VERSION.search(version) is not None
