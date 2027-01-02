@@ -180,6 +180,8 @@ actions:
 
 - Az adatok 6 óránként frissülnek (diktálás után azonnal). Az MVM adatai havonta néhányszor változnak.
 - A fiók és minden felhasználási hely külön eszköz. Az integráció villany- és gázmérőket kezel.
+- Nyitott számla az, amin még van fizetnivaló. Ha az MVM szerint a fiókon nincs fizetendő összeg, vagy a számlán 0 Ft vagy jóváírás áll, az nem számít nyitottnak. A folyamatban lévő fizetés nem számít lejárt tartozásnak.
+- A **Következő fizetési határidő** „Ismeretlen”, ha nincs nyitott számla, vagy ha az MVM adataiból nem derül ki a határidő vagy az, hogy a számla ki van-e fizetve. A **diktálási időszak** dátumai akkor „Ismeretlenek”, ha az MVM nem ad meg időszakot a felhasználási helyhez.
 - Az API nem hivatalos, az MVM bármikor megváltoztathatja.
 
 ## Hibaelhárítás

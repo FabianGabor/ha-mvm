@@ -71,22 +71,30 @@ class MvmData:
 
     def open_invoices(self, place_id: str | None = None) -> list[Invoice]:
         """Return the invoices still to be paid, of one place or of all."""
-        if self.invoices is None:
-            return []
-        return [
-            invoice
-            for invoice in self.invoices.invoices
-            if invoice.settled is False and place_id in (None, invoice.place_id)
-        ]
+        return self._unpaid(settled=False, place_id=place_id)
 
     def unknown_invoices(self, place_id: str | None = None) -> list[Invoice]:
         """Return the invoices that may or may not be paid."""
+        return self._unpaid(settled=None, place_id=place_id)
+
+    def _unpaid(self, *, settled: bool | None, place_id: str | None) -> list[Invoice]:
+        """
+        Return the invoices of a state on which something may be left to pay.
+
+        MVM leaves some unsettled although nothing is to be paid: those of zero or
+        of a credit, and any of them while it says the account owes nothing.
+        """
         if self.invoices is None:
+            return []
+        total = self.invoices.total_due
+        if total is not None and total <= 0:
             return []
         return [
             invoice
             for invoice in self.invoices.invoices
-            if invoice.settled is None and place_id in (None, invoice.place_id)
+            if invoice.settled is settled
+            and place_id in (None, invoice.place_id)
+            and (invoice.amount_due is None or invoice.amount_due > 0)
         ]
 
 
@@ -94,6 +102,8 @@ class MvmData:
 _MIN_RETRY_SECONDS = 60
 # How long values that may have been recorded are not sent again.
 _SENT_BLOCK_SECONDS = 600
+# MVM's status of an invoice whose payment is not booked yet.
+_PAYMENT_UNDER_WAY = "FOLYAMATBAN"
 
 type Target = tuple[str, list[tuple[str, int]]]
 
@@ -110,8 +120,10 @@ def is_overdue(invoices: list[Invoice]) -> bool | None:
     Return whether any of the invoices is past its due date.
 
     ``None`` if none of the known dates is past but one is unknown.
+    An invoice whose payment is under way is not overdue.
     """
     today = dt_util.now().date()
+    invoices = [i for i in invoices if i.status != _PAYMENT_UNDER_WAY]
     if any(i.due_date is not None and i.due_date < today for i in invoices):
         return True
     return None if any(i.due_date is None for i in invoices) else False
