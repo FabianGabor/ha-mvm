@@ -598,6 +598,26 @@ async def test_failed_download_is_tried_again(pdf_reader, error, retry) -> None:
     assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}
 
 
+async def test_refused_pdf_of_an_unexplained_invoice_is_passed_over(
+    pdf_reader,
+) -> None:
+    client = pdf_reader(nameless({"a": MvmAuthError("no"), "h": "E2"}))
+    tariffs = finder(client)
+    bills = invoices(*NEWEST, available=False)
+    for _ in range(2):
+        assert (await tariffs.async_find(METERS, bills))[0] == {}
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E2": "H"}
+
+
+async def test_refused_pdf_of_an_explained_invoice_is_not_passed_over(
+    pdf_reader,
+) -> None:
+    client = pdf_reader(nameless({"a": MvmAuthError("no"), "h": "E2"}))
+    tariffs = finder(client)
+    for _ in range(4):
+        assert (await tariffs.async_find(METERS, invoices(*NEWEST)))[0] == {}
+
+
 async def test_one_failing_pdf_blocks_only_for_a_while(pdf_reader) -> None:
     client = pdf_reader(nameless({"a": MvmConnectionError("down"), "h": "E2"}))
     tariffs = finder(client)
@@ -606,7 +626,9 @@ async def test_one_failing_pdf_blocks_only_for_a_while(pdf_reader) -> None:
     assert (await tariffs.async_find(METERS, bills))[0] == {}
     assert (await tariffs.async_find(METERS, bills))[0] == {"E2": "H"}
     await tariffs.async_find(METERS, bills)
-    assert client.downloaded.count("a") == 3
+    assert client.downloaded.count("a") == 4
+    client.pdfs["a"] = "E1"
+    assert (await tariffs.async_find(METERS, bills))[0] == {"E1": "A1", "E2": "H"}
 
 
 async def test_meter_numbered_differently_on_the_invoice_list(pdf_reader) -> None:

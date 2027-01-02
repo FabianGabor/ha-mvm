@@ -59,6 +59,11 @@ def tariff_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, str]]:
     return Store(hass, 1, f"{DOMAIN}.{entry_id}.meter_tariffs")
 
 
+async def async_remove_guessed_tariffs(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete what beta 8 guessed from dates; it holds meter serials."""
+    await Store[dict[str, str]](hass, 1, f"{DOMAIN}.{entry_id}.tariffs").async_remove()
+
+
 def _serials(meters: tuple[Meter, ...]) -> set[str]:
     return {
         register.meter_serial
@@ -240,7 +245,7 @@ class Tariffs:
                         break
                     downloads += 1
                     await self._async_read_pdf(invoice, wanted)
-                if (pdf := self._pdfs[invoice.number]) is None:
+                if (pdf := self._pdfs.get(invoice.number)) is None:
                     continue
                 serials, tariffs = pdf.meter_serials, tariffs or pdf.tariffs
             if not tariffs:
@@ -268,13 +273,17 @@ class Tariffs:
             self._pdfs[number] = None
         except MvmRateLimitError:
             raise
-        except MvmConnectionError as err:
-            # One PDF that never arrives must not hold back the others for good.
+        except (MvmAuthError, MvmConnectionError) as err:
+            # A refused login counts only where MVM said there is no explanation.
+            flagged = invoice.explanation_available is False
+            if isinstance(err, MvmAuthError) and not flagged:
+                raise
+            # One PDF that keeps failing must not hold back the others, but a
+            # passing fault must not lose it either: it is asked again next time.
             self._failures[number] += 1
             if self._failures[number] < _PDF_ATTEMPTS:
                 raise
             self._errors.add(str(err))
-            self._pdfs[number] = None
 
     async def _async_ask(self, number: str, *, last_resort: bool) -> None:
         try:

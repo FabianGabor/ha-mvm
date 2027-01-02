@@ -13,7 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import CONF_REFRESH_TOKEN, DOMAIN, MANUFACTURER
 from .coordinator import MvmCoordinator
 from .services import async_setup_services
-from .tariffs import tariff_store
+from .tariffs import async_remove_guessed_tariffs, tariff_store
 
 if TYPE_CHECKING:
     from homeassistant.helpers.typing import ConfigType
@@ -33,6 +33,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa:
 
 async def async_setup_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool:
     """Set up one account."""
+    await async_remove_guessed_tariffs(hass, entry.entry_id)
 
     @callback
     def store_refresh_token(token: str) -> None:
@@ -83,6 +84,7 @@ async def async_remove_config_entry_device(
 async def async_remove_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> None:
     """Forget what was stored about a removed account."""
     await tariff_store(hass, entry.entry_id).async_remove()
+    await async_remove_guessed_tariffs(hass, entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MvmConfigEntry) -> bool:
