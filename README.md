@@ -1,6 +1,6 @@
 # MVM integráció Home Assistanthoz
 
-**A villany- és gázszámláid, a határidők és a mérőállások egy helyen, az otthoni irányítópultodon.** Nem kell belépned az ügyfélfiókba, hogy megtudd, mennyit és meddig kell fizetned: a Home Assistant szól, mielőtt lejárna.
+**A villany- és gázszámláid, a határidők és a mérőállások egy helyen, az otthoni irányítópultodon.** Nem kell belépned az ügyfélfiókba, hogy megtudd, mennyit és meddig kell fizetned: egy egyszerű automatizálással a Home Assistant szólhat is, mielőtt lejárna.
 
 [![MVM hozzáadása a HACS-hoz](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=FabianGabor&repository=ha-mvm&category=integration)
 
@@ -18,6 +18,7 @@
 - ⚡ **Mérőállások:** minden villany- és gázmérő utolsó ismert állása, érthető névvel (pl. „A1 fogyasztás”, „H fogyasztás télen”).
 - 📅 **Naptár:** a diktálási időszakok és a fizetési határidők egy Home Assistant naptárban.
 - 🔔 **Diktálási emlékeztető:** „diktálás lehetséges” jelzés, az időszak kezdete és vége, az éves leolvasás időszaka (ez utóbbi alapból kikapcsolva).
+- 📈 **Előzmények:** a számlák és a mérőállások változása követhető a Home Assistant előzményeiben.
 - ✍️ **Diktálás Home Assistantból** (*csak a béta kiadásban*): [a mérőállás beküldése](#mérőállás-diktálása-béta) egy művelettel, akár saját mérőből olvasott értékkel.
 - 🔒 **A jelszavad nálad marad:** a saját böngésződben lépsz be, az integráció a jelszót nem látja.
 
@@ -52,6 +53,8 @@ Az MVM a bejelentkezést reCAPTCHA-val védi, ezért a saját böngésződben l�
 7. A **Headers** (Fejlécek) fülön, a **Response Headers** (Válaszfejlécek) között másold ki a **Location** értékét. Így kezdődik: `omniapp://login?`
 8. **Egy percen belül** illeszd be a Home Assistant ablakába, és kattints a **Mehet** gombra. Ha lejárt a kód, kezdd újra az 5. lépéstől.
 
+*Az ábrán ① a 3. lépés, ② a 6. lépés, ③ a 7. lépés.*
+
 <img alt="Illusztráció: a böngésző Network fülén az auth szűrő, az authenticate kérés és a válasz Location fejléce kitalált értékekkel" src="https://raw.githubusercontent.com/FabianGabor/ha-mvm/beta/docs/images/location-fejlec.png">
 
 Firefoxban a listában `NS_ERROR_UNKNOWN_PROTOCOL` hiba állhat a kérés mellett. Ez is rendben van: a 302-es állapot és a Location fejléc a részleteknél látszik.
@@ -67,7 +70,7 @@ Ha más jelszóval vagy újra be akarsz lépni, az integrációnál válaszd az 
 
 ## Tarifák beállítása
 
-Nem kötelező. Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz tartoznak. Az integráció a villanyszámla PDF-jéből olvassa ki (ehhez letölti a legfrissebb számlákat, de nem tárolja őket); ha ez nem sikerül, a mérőállás nevében a gyári szám vége áll. Kézzel így adhatod meg:
+Nem kötelező. Az MVM megadja a számlákon szereplő tarifákat, de azt nem, melyik mérőhöz tartoznak. Az integráció a villanyszámla PDF-jéből olvassa ki (ehhez letölti a legfrissebb számlákat, de nem tárolja őket); ha ez nem sikerül, több mérőnél a gyári szám vége különbözteti meg őket. Kézzel a villanymérők tarifája adható meg, miután legalább egy tarifát sikerült kiolvasni a számlákból:
 
 1. **Beállítások → Eszközök és szolgáltatások → MVM → Beállítás** gomb.
 2. Válaszd ki a mérőt.
@@ -75,7 +78,7 @@ Nem kötelező. Az MVM megadja a számlákon szereplő tarifákat, de azt nem, m
 
 ## Béta kiadások
 
-A HACS-ban az MVM eszközén kapcsold be a **Pre-release** kapcsolót, majd telepítsd a legfrissebb bétát. A béta újdonságai még nem feltétlenül kiforrottak.
+**Beállítások → Eszközök és szolgáltatások → HACS → MVM** eszköz: kapcsold be a **Pre-release** kapcsolót (ha le van tiltva, előbb engedélyezd az entitást), telepítsd a legfrissebb bétát, majd indítsd újra a Home Assistantot. A béta újdonságai még nem feltétlenül kiforrottak.
 
 ## Mérőállás diktálása (béta)
 
@@ -92,11 +95,13 @@ A diktálás **csak a béta kiadásban** érhető el, a stabil verzióban nincs 
    response_variable: ellenorzes
    ```
 
-2. Ha minden rendben, küldd újra `confirm: true` értékkel.
+2. Nézd meg a választ: a `values` listában minden `quality` legyen `ok` (`below_last`: kisebb az előzőnél, `above_limit`: kiugróan nagy). Az `expected_invoice` a várható számla. Ha minden rendben, küldd újra `confirm: true` értékkel; a `recorded` mutatja, hogy rögzült-e.
 3. Ha az MVM az értéket szokatlannak tartja (kisebb az előzőnél vagy kiugróan nagy), a beküldéshez `allow_unusual: true` is kell.
 
 Tudnivalók:
 
+- Az ellenőrzés is csak nyitott diktálási időszakban működik.
+- Csak egész szám adható meg (saját mérő értékénél például `| int`).
 - A mérőállás-érzékelőd neve eltérhet a példától, a Home Assistantban keresd ki.
 - Ha egy mérőn több számláló van, egyszerre add meg mindet. Ha az MVM egy helyen külön listáz több mérőt (pl. H tarifa), ezeket külön hívásban küldd.
 - Egyszerre egy diktálás futhat, és sikertelen adatfrissítés után csak a következő sikeres frissítéstől lehet diktálni.
@@ -124,7 +129,7 @@ actions:
 </details>
 
 <details>
-<summary>Értesítés három nappal a fizetési határidő előtt</summary>
+<summary>Értesítés három nappal a fizetési határidő előtt, reggel 9-kor</summary>
 
 ```yaml
 alias: Közeleg az MVM-számla határideje
@@ -132,14 +137,14 @@ triggers:
   - trigger: calendar
     entity_id: calendar.mvm_fiok_naptar
     event: start
-    offset: "-72:00:00"
+    offset: "-63:00:00"
 conditions:
   - condition: template
     value_template: "{{ 'fizetési határideje' in trigger.calendar_event.summary }}"
 actions:
   - action: notify.mobile_app_telefon
     data:
-      message: "{{ trigger.calendar_event.summary }} három nap múlva."
+      message: "Három nap múlva: {{ trigger.calendar_event.summary }}"
 ```
 
 </details>
@@ -172,7 +177,7 @@ actions:
 ## Jó tudni
 
 - Az adatok 6 óránként frissülnek (diktálás után azonnal). Az MVM adatai havonta néhányszor változnak.
-- A fiók és minden felhasználási hely külön eszköz. Villany- és gázmérőket kezel.
+- A fiók és minden felhasználási hely külön eszköz. Az integráció villany- és gázmérőket kezel.
 - Az API nem hivatalos, az MVM bármikor megváltoztathatja.
 
 ## Hibaelhárítás
@@ -180,7 +185,7 @@ actions:
 - **„A kód lejárt”:** a kimásolt címet egy percen belül kell beilleszteni. Nyisd meg újra a linket.
 - **Nem elérhető érzékelők:** az MVM nem válaszol, vagy a felhasználási hely eltűnt a fiókból. A napló megmondja, melyik rész nem olvasható. Az eltűnt hely eszköze törölhető.
 - **„Nem tudni, hogy az MVM rögzítette-e”** (béta): nézd meg az MVM oldalán, mielőtt újra diktálsz.
-- Hibajegyhez csatold a diagnosztikát (az integrációnál: Diagnosztika letöltése).
+- Hibajegyhez csatold a diagnosztikát (az integrációnál: Diagnosztikai adatok letöltése).
 
 ## Eltávolítás
 
