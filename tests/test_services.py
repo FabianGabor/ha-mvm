@@ -36,6 +36,9 @@ from .conftest import (
 )
 from .test_init import answers, setup
 
+pytestmark = pytest.mark.usefixtures("dictation_enabled")
+
+
 VALIDATE = f"{DICTATION_URL}/meroallas-validacio"
 START = f"{DICTATION_URL}/inditas"
 FINISH = f"{DICTATION_URL}/befejezes"

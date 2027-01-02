@@ -1,4 +1,4 @@
-"""MVM: invoices, debts, meters and meter reading for Home Assistant."""
+"""MVM: invoices, debts and meters for Home Assistant."""
 
 from typing import TYPE_CHECKING
 
@@ -10,7 +10,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CONF_REFRESH_TOKEN, DOMAIN, MANUFACTURER
+from .const import CONF_REFRESH_TOKEN, DICTATION_ENABLED, DOMAIN, MANUFACTURER
 from .coordinator import MvmCoordinator
 from .services import async_setup_services
 from .tariffs import async_remove_guessed_tariffs, tariff_store
@@ -27,7 +27,8 @@ PLATFORMS = [Platform.BINARY_SENSOR, Platform.CALENDAR, Platform.SENSOR]
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001
     """Register the actions."""
-    async_setup_services(hass)
+    if DICTATION_ENABLED:
+        async_setup_services(hass)
     return True
 
 
